@@ -48,7 +48,7 @@ export function AvaliacaoPontoClient({
   pontoInicial,
   avaliacoesIniciais,
 }: AvaliacaoPontoClientProps) {
-  const { usuario, token, favoritosIds, alternarFavorito } = useAuth();
+  const { usuario, favoritosIds, alternarFavorito } = useAuth();
   const { mostrarAlerta } = useToast();
 
   const [ponto, setPonto] = useState<Ponto>(pontoInicial);
@@ -79,7 +79,7 @@ export function AvaliacaoPontoClient({
   async function enviarAvaliacao(evento: React.FormEvent) {
     evento.preventDefault();
 
-    if (!usuario || !token) {
+    if (!usuario) {
       mostrarAlerta("Entre na sua conta para avaliar este local.", "info");
       return;
     }
@@ -92,7 +92,6 @@ export function AvaliacaoPontoClient({
     try {
       await apiRequest("/avaliar", {
         method: "POST",
-        token,
         body: {
           id_ponto: ponto.id,
           nota,

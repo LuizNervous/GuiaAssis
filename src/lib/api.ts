@@ -6,9 +6,21 @@ import type {
   Usuario,
 } from "@/types";
 
-export const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "https://guia-assis.onrender.com/api"
+const API_SERVER_URL = (
+  process.env.API_INTERNAL_URL ||
+  (process.env.NEXT_PUBLIC_API_URL &&
+  /^https?:\/\//i.test(process.env.NEXT_PUBLIC_API_URL)
+    ? process.env.NEXT_PUBLIC_API_URL
+    : "") ||
+  "https://guia-assis.onrender.com/api"
 ).replace(/\/$/, "");
+
+export const API_URL =
+  typeof window === "undefined" ? API_SERVER_URL : "/api";
+
+function obterBaseApi(): string {
+  return typeof window === "undefined" ? API_SERVER_URL : "/api";
+}
 
 export class ApiError extends Error {
   status: number;
@@ -28,21 +40,68 @@ export class ApiError extends Error {
 
 export interface RequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
-  token?: string | null;
+  pularRefresh?: boolean;
   next?: NextFetchRequestConfig;
 }
 
-export function obterTokenLocal(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.localStorage.getItem("token");
+const ROTAS_SEM_REFRESH = [
+  "/login",
+  "/google",
+  "/auth/refresh",
+  "/auth/logout",
+];
+
+let promessaRefreshEmAndamento: Promise<boolean> | null = null;
+const listenersSessaoExpirada = new Set<() => void>();
+
+export function aoExpirarSessao(callback: () => void): () => void {
+  listenersSessaoExpirada.add(callback);
+  return () => {
+    listenersSessaoExpirada.delete(callback);
+  };
 }
 
-export async function apiRequest<T>(
-  caminho: string,
-  opcoes: RequestOptions = {},
-): Promise<T> {
-  const { body, token, headers, ...rest } = opcoes;
-  const endpoint = caminho.startsWith("/") ? caminho : `/${caminho}`;
+function notificarSessaoExpirada() {
+  listenersSessaoExpirada.forEach((callback) => {
+    try {
+      callback();
+    } catch {
+      // Ignora falhas isoladas de listeners
+    }
+  });
+}
+
+export async function renovarSessao(): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+
+  if (promessaRefreshEmAndamento) {
+    return promessaRefreshEmAndamento;
+  }
+
+  promessaRefreshEmAndamento = (async () => {
+    try {
+      const resposta = await fetch(`${obterBaseApi()}/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+        cache: "no-store",
+      });
+      return resposta.ok;
+    } catch {
+      return false;
+    } finally {
+      promessaRefreshEmAndamento = null;
+    }
+  })();
+
+  return promessaRefreshEmAndamento;
+}
+
+async function executarFetch(
+  endpoint: string,
+  opcoes: RequestOptions,
+): Promise<Response> {
+  const { body, headers, pularRefresh: _pularRefresh, ...rest } = opcoes;
+  void _pularRefresh;
 
   const cabecalhos = new Headers(headers);
   const ehFormData =
@@ -52,13 +111,11 @@ export async function apiRequest<T>(
     cabecalhos.set("Content-Type", "application/json");
   }
 
-  const tokenFinal = token !== undefined ? token : obterTokenLocal();
-  if (tokenFinal) {
-    cabecalhos.set("Authorization", `Bearer ${tokenFinal}`);
-  }
+  const ehCliente = typeof window !== "undefined";
 
-  const resposta = await fetch(`${API_URL}${endpoint}`, {
+  return fetch(`${obterBaseApi()}${endpoint}`, {
     ...rest,
+    ...(ehCliente ? { credentials: rest.credentials ?? "include" } : {}),
     headers: cabecalhos,
     body:
       body === undefined
@@ -67,6 +124,30 @@ export async function apiRequest<T>(
           ? (body as FormData)
           : JSON.stringify(body),
   });
+}
+
+export async function apiRequest<T>(
+  caminho: string,
+  opcoes: RequestOptions = {},
+): Promise<T> {
+  const endpoint = caminho.startsWith("/") ? caminho : `/${caminho}`;
+  const devePularRefresh =
+    opcoes.pularRefresh === true ||
+    typeof window === "undefined" ||
+    ROTAS_SEM_REFRESH.some(
+      (rota) => endpoint === rota || endpoint.startsWith(`${rota}?`),
+    );
+
+  let resposta = await executarFetch(endpoint, opcoes);
+
+  if (resposta.status === 401 && !devePularRefresh) {
+    const renovado = await renovarSessao();
+    if (renovado) {
+      resposta = await executarFetch(endpoint, opcoes);
+    } else {
+      notificarSessaoExpirada();
+    }
+  }
 
   const texto = await resposta.text();
   let dados: unknown = null;
@@ -98,32 +179,32 @@ export async function apiRequest<T>(
 
 export function listarPontos(revalidate = 300) {
   return apiRequest<Ponto[]>("/pontos", {
-    token: null,
+    pularRefresh: true,
     next: { revalidate },
   });
 }
 
 export function buscarPontoPorId(id: number | string, revalidate = 300) {
   return apiRequest<Ponto>(`/pontos/${id}`, {
-    token: null,
+    pularRefresh: true,
     next: { revalidate },
   });
 }
 
 export function listarAvaliacoesDoPonto(id: number | string) {
   return apiRequest<AvaliacaoPonto[]>(`/pontos/${id}/avaliacoes`, {
-    token: null,
+    pularRefresh: true,
     cache: "no-store",
   });
 }
 
-// --- Autenticação ---
+// --- Autenticação (via cookies HttpOnly) ---
 
 export function fazerLogin(email: string, senha: string) {
   return apiRequest<RespostaAuth>("/login", {
     method: "POST",
     body: { email, senha },
-    token: null,
+    pularRefresh: true,
   });
 }
 
@@ -131,47 +212,47 @@ export function fazerLoginGoogle(credential: string) {
   return apiRequest<RespostaAuth>("/google", {
     method: "POST",
     body: { credential },
-    token: null,
+    pularRefresh: true,
+  });
+}
+
+export function fazerLogout() {
+  return apiRequest<{ mensagem?: string }>("/auth/logout", {
+    method: "POST",
+    pularRefresh: true,
+    cache: "no-store",
   });
 }
 
 // --- Usuário Autenticado ---
 
-export function buscarUsuarioAtual(token?: string | null) {
+export function buscarUsuarioAtual() {
   return apiRequest<{ usuario: Usuario }>("/usuario", {
-    token,
     cache: "no-store",
   });
 }
 
-export async function listarFavoritosUsuario(
-  token?: string | null,
-): Promise<Ponto[]> {
+export async function listarFavoritosUsuario(): Promise<Ponto[]> {
   const dados = await apiRequest<Ponto[] | { favoritos: Ponto[] }>(
     "/usuario/favoritos",
     {
-      token,
       cache: "no-store",
     },
   );
   return Array.isArray(dados) ? dados : dados.favoritos || [];
 }
 
-export async function listarAvaliacoesUsuario(
-  token?: string | null,
-): Promise<AvaliacaoUsuario[]> {
+export async function listarAvaliacoesUsuario(): Promise<AvaliacaoUsuario[]> {
   const dados = await apiRequest<
     AvaliacaoUsuario[] | { avaliacoes: AvaliacaoUsuario[] }
   >("/usuario/avaliacoes", {
-    token,
     cache: "no-store",
   });
   return Array.isArray(dados) ? dados : dados.avaliacoes || [];
 }
 
-export function verificarAdmin(token?: string | null) {
+export function verificarAdmin() {
   return apiRequest<{ admin: boolean }>("/admin/verificar", {
-    token,
     cache: "no-store",
   });
 }

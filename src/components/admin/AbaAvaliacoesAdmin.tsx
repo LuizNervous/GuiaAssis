@@ -12,13 +12,11 @@ import { ApiError } from "@/lib/api";
 import type { Categoria } from "@/types";
 
 interface AbaAvaliacoesAdminProps {
-  token: string;
   categorias: Categoria[];
   aoAlterarDados: () => Promise<void>;
 }
 
 export function AbaAvaliacoesAdmin({
-  token,
   categorias,
   aoAlterarDados,
 }: AbaAvaliacoesAdminProps) {
@@ -38,7 +36,7 @@ export function AbaAvaliacoesAdmin({
   const carregarAvaliacoes = useCallback(async () => {
     setCarregando(true);
     try {
-      const resp = await listarAvaliacoesAdmin(token, {
+      const resp = await listarAvaliacoesAdmin({
         busca: busca.trim(),
         nota,
         id_categoria: idCategoria,
@@ -58,7 +56,7 @@ export function AbaAvaliacoesAdmin({
     } finally {
       setCarregando(false);
     }
-  }, [busca, idCategoria, mostrarAlerta, nota, pagina, token]);
+  }, [busca, idCategoria, mostrarAlerta, nota, pagina]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -78,7 +76,7 @@ export function AbaAvaliacoesAdmin({
 
     setExcluindoId(av.id);
     try {
-      const resp = await excluirAvaliacaoAdmin(token, av.id);
+      const resp = await excluirAvaliacaoAdmin(av.id);
       mostrarAlerta(resp.mensagem || "Avaliação removida.", "sucesso", 2800);
       await Promise.all([carregarAvaliacoes(), aoAlterarDados()]);
     } catch (erro) {

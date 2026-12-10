@@ -62,7 +62,6 @@ function extrairCoordenadasDeTexto(
 }
 
 interface AbaPontosAdminProps {
-  token: string;
   pontos: Ponto[];
   categorias: Categoria[];
   filtroCategoriaInicial?: string;
@@ -70,7 +69,6 @@ interface AbaPontosAdminProps {
 }
 
 export function AbaPontosAdmin({
-  token,
   pontos,
   categorias,
   filtroCategoriaInicial = "",
@@ -245,8 +243,8 @@ export function AbaPontosAdmin({
     setSalvando(true);
     try {
       const resp = editando
-        ? await editarPontoAdmin(token, editando.id, formData)
-        : await criarPontoAdmin(token, formData);
+        ? await editarPontoAdmin(editando.id, formData)
+        : await criarPontoAdmin(formData);
 
       mostrarAlerta(
         resp.mensagem ||
@@ -278,7 +276,7 @@ export function AbaPontosAdmin({
 
     setExcluindoId(ponto.id);
     try {
-      const resp = await excluirPontoAdmin(token, ponto.id);
+      const resp = await excluirPontoAdmin(ponto.id);
       mostrarAlerta(resp.mensagem || "Ponto excluído.", "sucesso", 3000);
       if (editando?.id === ponto.id) fecharFormulario();
       await aoAtualizarDados();

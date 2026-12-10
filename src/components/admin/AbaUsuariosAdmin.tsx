@@ -19,7 +19,6 @@ import {
 } from "./ModalReconfirmacaoAdmin";
 
 interface AbaUsuariosAdminProps {
-  token: string;
   adminInfo: AdminVerificado;
   aoAlterarDados: () => Promise<void>;
 }
@@ -30,7 +29,6 @@ type AcaoCritica =
   | { tipo: "excluir"; alvo: UsuarioAdminDetalhado };
 
 export function AbaUsuariosAdmin({
-  token,
   adminInfo,
   aoAlterarDados,
 }: AbaUsuariosAdminProps) {
@@ -60,7 +58,7 @@ export function AbaUsuariosAdmin({
   const carregarUsuarios = useCallback(async () => {
     setCarregando(true);
     try {
-      const resp = await listarUsuariosAdmin(token, {
+      const resp = await listarUsuariosAdmin({
         busca: busca.trim(),
         cargo,
         status,
@@ -82,7 +80,7 @@ export function AbaUsuariosAdmin({
     } finally {
       setCarregando(false);
     }
-  }, [busca, cargo, mostrarAlerta, ordenar, pagina, status, token]);
+  }, [busca, cargo, mostrarAlerta, ordenar, pagina, status]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -97,7 +95,7 @@ export function AbaUsuariosAdmin({
 
     setProcessandoBloqueio(true);
     try {
-      const resp = await alterarBloqueioUsuario(token, alvoBloqueio.id, {
+      const resp = await alterarBloqueioUsuario(alvoBloqueio.id, {
         bloqueado: true,
         motivo: motivoBloqueio.trim() || undefined,
       });
@@ -118,7 +116,7 @@ export function AbaUsuariosAdmin({
 
   async function desbloquearUsuario(u: UsuarioAdminDetalhado) {
     try {
-      const resp = await alterarBloqueioUsuario(token, u.id, {
+      const resp = await alterarBloqueioUsuario(u.id, {
         bloqueado: false,
       });
       mostrarAlerta(resp.mensagem || "Usuário desbloqueado.", "sucesso", 3000);
@@ -139,14 +137,14 @@ export function AbaUsuariosAdmin({
     setProcessandoCritica(true);
     try {
       if (acaoCritica.tipo === "promover" || acaoCritica.tipo === "rebaixar") {
-        const resp = await alterarCargoAdmin(token, acaoCritica.alvo.id, {
+        const resp = await alterarCargoAdmin(acaoCritica.alvo.id, {
           eh_admin: acaoCritica.tipo === "promover",
           senhaAdmin: dados.senhaAdmin,
           emailConfirmacao: dados.emailConfirmacao,
         });
         mostrarAlerta(resp.mensagem, "sucesso", 3500);
       } else {
-        const resp = await excluirUsuarioAdmin(token, acaoCritica.alvo.id, {
+        const resp = await excluirUsuarioAdmin(acaoCritica.alvo.id, {
           confirmacao: dados.confirmacao || "EXCLUIR",
           senhaAdmin: dados.senhaAdmin,
           emailConfirmacao: dados.emailConfirmacao,

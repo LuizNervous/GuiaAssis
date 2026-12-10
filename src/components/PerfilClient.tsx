@@ -38,7 +38,6 @@ export function PerfilClient() {
   const router = useRouter();
   const {
     usuario,
-    token,
     ehAdmin,
     carregando,
     favoritosIds,
@@ -79,10 +78,10 @@ export function PerfilClient() {
   const [excluindoConta, setExcluindoConta] = useState(false);
 
   useEffect(() => {
-    if (!carregando && (!usuario || !token)) {
+    if (!carregando && !usuario) {
       router.replace("/login");
     }
-  }, [carregando, router, token, usuario]);
+  }, [carregando, router, usuario]);
 
   useEffect(() => {
     if (usuario?.nome) {
@@ -91,13 +90,13 @@ export function PerfilClient() {
   }, [usuario?.nome]);
 
   const carregarListas = useCallback(async () => {
-    if (!token) return;
+    if (!usuario) return;
     setCarregandoDados(true);
     try {
       const [resPontos, resFav, resAv] = await Promise.allSettled([
         listarPontos(300),
-        listarFavoritosUsuario(token),
-        listarAvaliacoesUsuario(token),
+        listarFavoritosUsuario(),
+        listarAvaliacoesUsuario(),
       ]);
 
       if (resPontos.status === "fulfilled") {
@@ -110,7 +109,7 @@ export function PerfilClient() {
         resFav.reason instanceof ApiError &&
         resFav.reason.status === 401
       ) {
-        sair();
+        await sair({ silencioso: true });
         router.replace("/login");
         return;
       }
@@ -123,13 +122,13 @@ export function PerfilClient() {
     } finally {
       setCarregandoDados(false);
     }
-  }, [mostrarAlerta, router, sair, token]);
+  }, [mostrarAlerta, router, sair, usuario]);
 
   useEffect(() => {
-    if (token && usuario) {
+    if (usuario) {
       void carregarListas();
     }
-  }, [carregarListas, token, usuario]);
+  }, [carregarListas, usuario]);
 
   const totalCategorias = useMemo(() => {
     const set = new Set<string>();
@@ -157,7 +156,7 @@ export function PerfilClient() {
     );
   }, [buscaFavoritos, favoritos]);
 
-  if (carregando || !usuario || !token) {
+  if (carregando || !usuario) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-16 text-center text-sm text-ink-muted sm:px-6 lg:px-8">
         Carregando seu perfil...
@@ -190,7 +189,6 @@ export function PerfilClient() {
     try {
       const resp = await apiRequest<{ mensagem?: string }>("/usuario", {
         method: "PUT",
-        token,
         body: { nome: limpo },
       });
       await recarregarUsuario();
@@ -231,7 +229,6 @@ export function PerfilClient() {
     try {
       const resp = await apiRequest<{ mensagem?: string }>("/usuario/foto", {
         method: "PUT",
-        token,
         body: formData,
       });
       setErroFoto(false);
@@ -257,7 +254,6 @@ export function PerfilClient() {
     try {
       await apiRequest("/usuario/foto", {
         method: "DELETE",
-        token,
       });
       setErroFoto(false);
       await recarregarUsuario();
@@ -312,7 +308,6 @@ export function PerfilClient() {
     try {
       await apiRequest(`/usuario/avaliacoes/${editandoAv.id}`, {
         method: "PUT",
-        token,
         body: { nota: notaEdicao, tags: tagsEdicao },
       });
       setAvaliacoes((atual) =>
@@ -347,7 +342,6 @@ export function PerfilClient() {
     try {
       await apiRequest(`/usuario/avaliacoes/${id}`, {
         method: "DELETE",
-        token,
       });
       setAvaliacoes((atual) => atual.filter((item) => item.id !== id));
       mostrarAlerta("Avaliação excluída.", "sucesso", 2800);
@@ -382,7 +376,6 @@ export function PerfilClient() {
     try {
       const resp = await apiRequest<{ mensagem?: string }>("/usuario", {
         method: "DELETE",
-        token,
         body: {
           confirmacao: textoConfirmacao.trim(),
           ...(semSenha
@@ -391,7 +384,7 @@ export function PerfilClient() {
         },
       });
 
-      sair();
+      await sair({ silencioso: true });
       mostrarAlerta(
         resp.mensagem || "Sua conta foi excluída permanentemente.",
         "sucesso",
@@ -565,8 +558,8 @@ export function PerfilClient() {
 
           <button
             type="button"
-            onClick={() => {
-              sair();
+            onClick={async () => {
+              await sair();
               router.push("/");
             }}
             className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-transparent px-4 py-2 text-xs font-semibold text-ink-muted transition-colors hover:border-[var(--danger)]/40 hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
@@ -1370,8 +1363,8 @@ export function PerfilClient() {
                 )}
                 <button
                   type="button"
-                  onClick={() => {
-                    sair();
+                  onClick={async () => {
+                    await sair();
                     router.push("/");
                   }}
                   className="rounded-xl border border-[var(--danger)]/50 bg-page px-4 py-2 text-xs font-semibold text-[var(--danger)] hover:bg-[var(--danger-soft)]"

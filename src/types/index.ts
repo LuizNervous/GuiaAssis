@@ -80,7 +80,6 @@ export interface RegistroAuditoria {
 
 export interface RespostaAuth {
   mensagem?: string;
-  token: string;
   usuario: Usuario;
 }
 

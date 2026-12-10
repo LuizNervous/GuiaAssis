@@ -51,12 +51,12 @@ export function VerificarEmailForm() {
     try {
       const dados = await apiRequest<RespostaAuth>("/verificar-email", {
         method: "POST",
-        token: null,
+        pularRefresh: true,
         body: { email: emailPendente, codigo: codigoLimpo },
       });
 
       window.sessionStorage.removeItem("emailPendente");
-      entrar(dados.token, dados.usuario);
+      entrar(dados.usuario);
       mostrarAlerta(
         `Bem-vindo, ${dados.usuario.nome}! Redirecionando...`,
         "sucesso",
@@ -83,7 +83,7 @@ export function VerificarEmailForm() {
         "/reenviar-codigo",
         {
           method: "POST",
-          token: null,
+          pularRefresh: true,
           body: { email: emailPendente },
         },
       );

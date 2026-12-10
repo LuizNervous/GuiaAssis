@@ -33,7 +33,7 @@ type AbaAdmin =
 
 export function AdminDashboardClient() {
   const router = useRouter();
-  const { token, carregando: carregandoAuth, sair } = useAuth();
+  const { usuario, carregando: carregandoAuth, sair } = useAuth();
   const { mostrarAlerta } = useToast();
 
   const [verificando, setVerificando] = useState(true);
@@ -47,14 +47,14 @@ export function AdminDashboardClient() {
   const [ultimosLogs, setUltimosLogs] = useState<LogAuditoria[]>([]);
   const [carregandoBase, setCarregandoBase] = useState(false);
 
-  const carregarDadosBase = useCallback(async (jwt: string) => {
+  const carregarDadosBase = useCallback(async () => {
     setCarregandoBase(true);
     try {
       const [resResumo, resPontos, resCats, resLogs] = await Promise.all([
-        buscarResumoAdmin(jwt),
+        buscarResumoAdmin(),
         listarPontos(0),
-        listarCategoriasAdmin(jwt),
-        listarAuditoriaAdmin(jwt, { pagina: 1, limite: 5 }),
+        listarCategoriasAdmin(),
+        listarAuditoriaAdmin({ pagina: 1, limite: 5 }),
       ]);
       setResumo(resResumo);
       setPontos(resPontos);
@@ -70,11 +70,11 @@ export function AdminDashboardClient() {
     }
   }, [mostrarAlerta]);
 
-  // Verificação estrita no servidor — nunca confia apenas no localStorage
+  // Verificação estrita no servidor via cookies HttpOnly
   useEffect(() => {
     if (carregandoAuth) return;
 
-    if (!token) {
+    if (!usuario) {
       mostrarAlerta(
         "Entre com uma conta de administrador para acessar o painel.",
         "erro",
@@ -85,7 +85,7 @@ export function AdminDashboardClient() {
     }
 
     let ativo = true;
-    verificarSessaoAdmin(token)
+    verificarSessaoAdmin()
       .then((resp) => {
         if (!ativo) return;
         if (!resp.admin || !resp.usuario) {
@@ -94,12 +94,12 @@ export function AdminDashboardClient() {
         }
         setAdminInfo(resp.usuario);
         setVerificando(false);
-        void carregarDadosBase(token);
+        void carregarDadosBase();
       })
       .catch((erro) => {
         if (!ativo) return;
         if (erro instanceof ApiError && erro.status === 401) {
-          sair();
+          void sair({ silencioso: true });
           mostrarAlerta("Sessão expirada. Faça login novamente.", "erro", 4000);
           router.replace("/login");
         } else {
@@ -115,9 +115,9 @@ export function AdminDashboardClient() {
     return () => {
       ativo = false;
     };
-  }, [carregandoAuth, carregarDadosBase, mostrarAlerta, router, sair, token]);
+  }, [carregandoAuth, carregarDadosBase, mostrarAlerta, router, sair, usuario]);
 
-  if (carregandoAuth || verificando || !adminInfo || !token) {
+  if (carregandoAuth || verificando || !adminInfo || !usuario) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-20 text-center sm:px-6 lg:px-8">
         <div className="mx-auto max-w-sm rounded-2xl border border-line bg-surface p-8">
@@ -170,7 +170,7 @@ export function AdminDashboardClient() {
             <button
               type="button"
               disabled={carregandoBase}
-              onClick={() => void carregarDadosBase(token)}
+              onClick={() => void carregarDadosBase()}
               className="btn-sutil rounded-xl border border-line bg-page px-4 py-2 text-xs font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-60"
             >
               {carregandoBase ? "Atualizando..." : "Atualizar dados"}
@@ -411,20 +411,18 @@ export function AdminDashboardClient() {
         {/* ABA 2: PONTOS */}
         {abaAtiva === "pontos" && (
           <AbaPontosAdmin
-            token={token}
             pontos={pontos}
             categorias={categorias}
             filtroCategoriaInicial={filtroCategoriaPontos}
-            aoAtualizarDados={() => carregarDadosBase(token)}
+            aoAtualizarDados={() => carregarDadosBase()}
           />
         )}
 
         {/* ABA 3: CATEGORIAS */}
         {abaAtiva === "categorias" && (
           <AbaCategoriasAdmin
-            token={token}
             categorias={categorias}
-            aoAtualizarDados={() => carregarDadosBase(token)}
+            aoAtualizarDados={() => carregarDadosBase()}
             aoFiltrarPontosPorCategoria={(idCat) => {
               setFiltroCategoriaPontos(idCat);
               setAbaAtiva("pontos");
@@ -435,23 +433,21 @@ export function AdminDashboardClient() {
         {/* ABA 4: USUÁRIOS */}
         {abaAtiva === "usuarios" && (
           <AbaUsuariosAdmin
-            token={token}
             adminInfo={adminInfo}
-            aoAlterarDados={() => carregarDadosBase(token)}
+            aoAlterarDados={() => carregarDadosBase()}
           />
         )}
 
         {/* ABA 5: AVALIAÇÕES */}
         {abaAtiva === "avaliacoes" && (
           <AbaAvaliacoesAdmin
-            token={token}
             categorias={categorias}
-            aoAlterarDados={() => carregarDadosBase(token)}
+            aoAlterarDados={() => carregarDadosBase()}
           />
         )}
 
         {/* ABA 6: AUDITORIA */}
-        {abaAtiva === "auditoria" && <AbaAuditoriaAdmin token={token} />}
+        {abaAtiva === "auditoria" && <AbaAuditoriaAdmin />}
       </div>
     </div>
   );

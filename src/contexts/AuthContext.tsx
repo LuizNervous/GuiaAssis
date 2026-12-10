@@ -11,45 +11,58 @@ import {
 } from "react";
 import {
   ApiError,
+  aoExpirarSessao,
   apiRequest,
   buscarUsuarioAtual,
+  fazerLogout,
   listarFavoritosUsuario,
 } from "@/lib/api";
 import type { Usuario } from "@/types";
 import { useToast } from "./ToastContext";
 
+interface OpcoesSair {
+  silencioso?: boolean;
+}
+
 interface AuthContextValue {
   usuario: Usuario | null;
-  token: string | null;
+  estaAutenticado: boolean;
   ehAdmin: boolean;
   carregando: boolean;
   favoritosIds: Set<number>;
-  entrar: (token: string, usuario: Usuario) => void;
-  sair: () => void;
+  entrar: (usuario: Usuario) => void;
+  sair: (opcoes?: OpcoesSair) => Promise<void>;
   recarregarUsuario: () => Promise<void>;
   alternarFavorito: (idPonto: number) => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function limparLegadoLocalStorage() {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem("token");
+    window.localStorage.removeItem("usuario");
+  } catch {
+    // Ignora caso storage esteja indisponível
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [usuario, setUsuario] = useState<Usuario | null>(null);
-  const [token, setToken] = useState<string | null>(null);
   const [favoritosIds, setFavoritosIds] = useState<Set<number>>(new Set());
   const [carregando, setCarregando] = useState(true);
   const { mostrarAlerta } = useToast();
 
-  const limparSessao = useCallback(() => {
-    window.localStorage.removeItem("token");
-    window.localStorage.removeItem("usuario");
-    setToken(null);
+  const limparSessaoLocal = useCallback(() => {
+    limparLegadoLocalStorage();
     setUsuario(null);
     setFavoritosIds(new Set());
   }, []);
 
-  const carregarFavoritos = useCallback(async (jwt: string) => {
+  const carregarFavoritos = useCallback(async () => {
     try {
-      const lista = await listarFavoritosUsuario(jwt);
+      const lista = await listarFavoritosUsuario();
       setFavoritosIds(new Set(lista.map((ponto) => Number(ponto.id))));
     } catch {
       // Favoritos são secundários; não bloqueiam a sessão
@@ -57,28 +70,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const recarregarUsuario = useCallback(async () => {
-    const tokenSalvo = window.localStorage.getItem("token");
-    if (!tokenSalvo) {
-      limparSessao();
-      setCarregando(false);
-      return;
-    }
-
-    setToken(tokenSalvo);
     try {
-      const { usuario: usuarioAtual } = await buscarUsuarioAtual(tokenSalvo);
+      const { usuario: usuarioAtual } = await buscarUsuarioAtual();
       setUsuario(usuarioAtual);
-      window.localStorage.setItem("usuario", JSON.stringify(usuarioAtual));
-      await carregarFavoritos(tokenSalvo);
+      await carregarFavoritos();
     } catch (erro) {
       if (erro instanceof ApiError) {
         if (erro.status === 401) {
-          limparSessao();
+          limparSessaoLocal();
         } else if (
           erro.status === 403 &&
           erro.dados?.codigo === "CONTA_BLOQUEADA"
         ) {
-          limparSessao();
+          limparSessaoLocal();
           mostrarAlerta(
             erro.message || "Sua conta está bloqueada pelo administrador.",
             "erro",
@@ -89,41 +93,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setCarregando(false);
     }
-  }, [carregarFavoritos, limparSessao, mostrarAlerta]);
+  }, [carregarFavoritos, limparSessaoLocal, mostrarAlerta]);
 
   useEffect(() => {
-    const tokenSalvo = window.localStorage.getItem("token");
-    const usuarioSalvo = window.localStorage.getItem("usuario");
-    if (tokenSalvo && usuarioSalvo) {
-      setToken(tokenSalvo);
-      try {
-        setUsuario(JSON.parse(usuarioSalvo) as Usuario);
-      } catch {
-        // Ignora cache corrompido
-      }
-    }
+    limparLegadoLocalStorage();
+    const cancelarListener = aoExpirarSessao(limparSessaoLocal);
     void recarregarUsuario();
-  }, [recarregarUsuario]);
+    return cancelarListener;
+  }, [limparSessaoLocal, recarregarUsuario]);
 
   const entrar = useCallback(
-    (novoToken: string, novoUsuario: Usuario) => {
-      window.localStorage.setItem("token", novoToken);
-      window.localStorage.setItem("usuario", JSON.stringify(novoUsuario));
-      setToken(novoToken);
+    (novoUsuario: Usuario) => {
+      limparLegadoLocalStorage();
       setUsuario(novoUsuario);
-      void carregarFavoritos(novoToken);
+      void carregarFavoritos();
     },
     [carregarFavoritos],
   );
 
-  const sair = useCallback(() => {
-    limparSessao();
-    mostrarAlerta("Você saiu da sua conta.", "info", 3000);
-  }, [limparSessao, mostrarAlerta]);
+  const sair = useCallback(
+    async (opcoes?: OpcoesSair) => {
+      try {
+        await fazerLogout();
+      } catch {
+        // Mesmo com falha de rede, limpa o estado local da sessão
+      } finally {
+        limparSessaoLocal();
+      }
+      if (!opcoes?.silencioso) {
+        mostrarAlerta("Você saiu da sua conta.", "info", 3000);
+      }
+    },
+    [limparSessaoLocal, mostrarAlerta],
+  );
 
   const alternarFavorito = useCallback(
     async (idPonto: number): Promise<boolean> => {
-      if (!token) {
+      if (!usuario) {
         mostrarAlerta("Entre na sua conta para salvar favoritos.", "info");
         return false;
       }
@@ -139,7 +145,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         await apiRequest(`/usuario/favoritos/${idPonto}`, {
           method: jaFavoritado ? "DELETE" : "POST",
-          token,
         });
         mostrarAlerta(
           jaFavoritado
@@ -164,15 +169,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return jaFavoritado;
       }
     },
-    [favoritosIds, mostrarAlerta, token],
+    [favoritosIds, mostrarAlerta, usuario],
   );
 
+  const estaAutenticado = Boolean(usuario);
   const ehAdmin = Boolean(usuario && Number(usuario.eh_admin) === 1);
 
   const valor = useMemo(
     () => ({
       usuario,
-      token,
+      estaAutenticado,
       ehAdmin,
       carregando,
       favoritosIds,
@@ -183,7 +189,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }),
     [
       usuario,
-      token,
+      estaAutenticado,
       ehAdmin,
       carregando,
       favoritosIds,

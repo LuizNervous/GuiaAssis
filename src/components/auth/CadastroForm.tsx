@@ -66,7 +66,7 @@ export function CadastroForm() {
 
   useEffect(() => {
     if (usuario) {
-      router.replace("/perfil");
+      router.replace("/servicos");
     }
   }, [router, usuario]);
 
@@ -116,7 +116,7 @@ export function CadastroForm() {
     try {
       const dados = await apiRequest<{ mensagem?: string }>("/cadastro", {
         method: "POST",
-        token: null,
+        pularRefresh: true,
         body: {
           nome: nomeLimpo,
           data_nascimento: dataNascimento,

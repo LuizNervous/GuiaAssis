@@ -1,5 +1,13 @@
 import type { NextConfig } from "next";
 
+const apiDestino = (
+  (process.env.NEXT_PUBLIC_API_URL &&
+  /^https?:\/\//i.test(process.env.NEXT_PUBLIC_API_URL)
+    ? process.env.NEXT_PUBLIC_API_URL
+    : "") ||
+  "https://guia-assis.onrender.com/api"
+).replace(/\/$/, "");
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
@@ -65,6 +73,14 @@ const nextConfig: NextConfig = {
       },
       { source: "/login/perfil.html", destination: "/perfil", permanent: true },
       { source: "/addPoint/index.html", destination: "/admin", permanent: true },
+    ];
+  },
+  async rewrites() {
+    return [
+      {
+        source: "/api/:path*",
+        destination: `${apiDestino}/:path*`,
+      },
     ];
   },
 };

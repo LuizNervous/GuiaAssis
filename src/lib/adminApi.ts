@@ -86,88 +86,74 @@ export const ACOES_AUDITORIA_LABELS: Record<string, string> = {
   EXCLUIR_AVALIACAO: "Excluir Avaliação",
 };
 
-export function verificarSessaoAdmin(token: string) {
+export function verificarSessaoAdmin() {
   return apiRequest<{ admin: boolean; usuario: AdminVerificado }>(
     "/admin/verificar",
-    { token, cache: "no-store" },
+    { cache: "no-store" },
   );
 }
 
-export function buscarResumoAdmin(token: string) {
+export function buscarResumoAdmin() {
   return apiRequest<ResumoAdminCompleto>("/admin/resumo", {
-    token,
     cache: "no-store",
   });
 }
 
-export function listarCategoriasAdmin(token: string) {
+export function listarCategoriasAdmin() {
   return apiRequest<Categoria[]>("/admin/categorias", {
-    token,
     cache: "no-store",
   });
 }
 
-export function criarCategoriaAdmin(token: string, nome: string) {
+export function criarCategoriaAdmin(nome: string) {
   return apiRequest<{ mensagem: string; id: number; nome: string }>(
     "/admin/categorias",
-    { method: "POST", token, body: { nome } },
+    { method: "POST", body: { nome } },
   );
 }
 
-export function editarCategoriaAdmin(token: string, id: number, nome: string) {
+export function editarCategoriaAdmin(id: number, nome: string) {
   return apiRequest<{ mensagem: string }>(`/admin/categorias/${id}`, {
     method: "PUT",
-    token,
     body: { nome },
   });
 }
 
-export function excluirCategoriaAdmin(token: string, id: number) {
+export function excluirCategoriaAdmin(id: number) {
   return apiRequest<{ mensagem: string }>(`/admin/categorias/${id}`, {
     method: "DELETE",
-    token,
   });
 }
 
-export function criarPontoAdmin(token: string, formData: FormData) {
+export function criarPontoAdmin(formData: FormData) {
   return apiRequest<{ mensagem: string; id: number }>("/admin/pontos", {
     method: "POST",
-    token,
     body: formData,
   });
 }
 
-export function editarPontoAdmin(
-  token: string,
-  id: number,
-  formData: FormData,
-) {
+export function editarPontoAdmin(id: number, formData: FormData) {
   return apiRequest<{ mensagem: string }>(`/admin/pontos/${id}`, {
     method: "PUT",
-    token,
     body: formData,
   });
 }
 
-export function excluirPontoAdmin(token: string, id: number) {
+export function excluirPontoAdmin(id: number) {
   return apiRequest<{ mensagem: string }>(`/admin/pontos/${id}`, {
     method: "DELETE",
-    token,
   });
 }
 
-export function listarUsuariosAdmin(
-  token: string,
-  filtros: {
-    busca?: string;
-    cargo?: string;
-    status?: string;
-    ordenar?: string;
-    direcao?: "asc" | "desc";
-    pagina?: number;
-    limite?: number;
-  },
-) {
+export function listarUsuariosAdmin(filtros: {
+  busca?: string;
+  cargo?: string;
+  status?: string;
+  ordenar?: string;
+  direcao?: "asc" | "desc";
+  pagina?: number;
+  limite?: number;
+}) {
   const qs = new URLSearchParams();
   if (filtros.busca) qs.set("busca", filtros.busca);
   if (filtros.cargo && filtros.cargo !== "todos") qs.set("cargo", filtros.cargo);
@@ -180,57 +166,49 @@ export function listarUsuariosAdmin(
 
   return apiRequest<RespostaPaginada<UsuarioAdminDetalhado>>(
     `/admin/usuarios?${qs.toString()}`,
-    { token, cache: "no-store" },
+    { cache: "no-store" },
   );
 }
 
 export function alterarCargoAdmin(
-  token: string,
   idAlvo: number,
   body: { eh_admin: boolean; senhaAdmin?: string; emailConfirmacao?: string },
 ) {
   return apiRequest<{ mensagem: string }>(`/admin/usuarios/${idAlvo}/admin`, {
     method: "PATCH",
-    token,
     body,
   });
 }
 
 export function alterarBloqueioUsuario(
-  token: string,
   idAlvo: number,
   body: { bloqueado: boolean; motivo?: string },
 ) {
   return apiRequest<{ mensagem: string }>(
     `/admin/usuarios/${idAlvo}/bloqueio`,
-    { method: "PATCH", token, body },
+    { method: "PATCH", body },
   );
 }
 
 export function excluirUsuarioAdmin(
-  token: string,
   idAlvo: number,
   body: { confirmacao: string; senhaAdmin?: string; emailConfirmacao?: string },
 ) {
   return apiRequest<{ mensagem: string }>(`/admin/usuarios/${idAlvo}`, {
     method: "DELETE",
-    token,
     body,
   });
 }
 
-export function listarAvaliacoesAdmin(
-  token: string,
-  filtros: {
-    busca?: string;
-    nota?: string;
-    id_categoria?: string;
-    ordenar?: string;
-    direcao?: "asc" | "desc";
-    pagina?: number;
-    limite?: number;
-  },
-) {
+export function listarAvaliacoesAdmin(filtros: {
+  busca?: string;
+  nota?: string;
+  id_categoria?: string;
+  ordenar?: string;
+  direcao?: "asc" | "desc";
+  pagina?: number;
+  limite?: number;
+}) {
   const qs = new URLSearchParams();
   if (filtros.busca) qs.set("busca", filtros.busca);
   if (filtros.nota) qs.set("nota", filtros.nota);
@@ -242,27 +220,23 @@ export function listarAvaliacoesAdmin(
 
   return apiRequest<RespostaPaginada<AvaliacaoAdmin>>(
     `/admin/avaliacoes?${qs.toString()}`,
-    { token, cache: "no-store" },
+    { cache: "no-store" },
   );
 }
 
-export function excluirAvaliacaoAdmin(token: string, id: number) {
+export function excluirAvaliacaoAdmin(id: number) {
   return apiRequest<{ mensagem: string }>(`/admin/avaliacoes/${id}`, {
     method: "DELETE",
-    token,
   });
 }
 
-export function listarAuditoriaAdmin(
-  token: string,
-  filtros: {
-    busca?: string;
-    acao?: string;
-    alvo_tipo?: string;
-    pagina?: number;
-    limite?: number;
-  },
-) {
+export function listarAuditoriaAdmin(filtros: {
+  busca?: string;
+  acao?: string;
+  alvo_tipo?: string;
+  pagina?: number;
+  limite?: number;
+}) {
   const qs = new URLSearchParams();
   if (filtros.busca) qs.set("busca", filtros.busca);
   if (filtros.acao) qs.set("acao", filtros.acao);
@@ -272,6 +246,6 @@ export function listarAuditoriaAdmin(
 
   return apiRequest<RespostaPaginada<LogAuditoria>>(
     `/admin/auditoria?${qs.toString()}`,
-    { token, cache: "no-store" },
+    { cache: "no-store" },
   );
 }

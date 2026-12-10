@@ -27,7 +27,7 @@ function escaparCelulaCsv(valor: unknown): string {
   return `"${seguro.replace(/"/g, '""')}"`;
 }
 
-export function AbaAuditoriaAdmin({ token }: { token: string }) {
+export function AbaAuditoriaAdmin() {
   const { mostrarAlerta } = useToast();
 
   const [logs, setLogs] = useState<LogAuditoria[]>([]);
@@ -43,7 +43,7 @@ export function AbaAuditoriaAdmin({ token }: { token: string }) {
   const carregarLogs = useCallback(async () => {
     setCarregando(true);
     try {
-      const resp = await listarAuditoriaAdmin(token, {
+      const resp = await listarAuditoriaAdmin({
         busca: busca.trim(),
         acao,
         alvo_tipo: alvoTipo,
@@ -63,7 +63,7 @@ export function AbaAuditoriaAdmin({ token }: { token: string }) {
     } finally {
       setCarregando(false);
     }
-  }, [acao, alvoTipo, busca, mostrarAlerta, pagina, token]);
+  }, [acao, alvoTipo, busca, mostrarAlerta, pagina]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {

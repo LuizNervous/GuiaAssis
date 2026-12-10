@@ -24,7 +24,7 @@ const bodyFont = Plus_Jakarta_Sans({
 });
 
 const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL || "https://site-guia-assis.vercel.app";
+  process.env.NEXT_PUBLIC_SITE_URL || "https://guiaassis.vercel.app";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

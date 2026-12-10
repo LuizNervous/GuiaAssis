@@ -50,7 +50,7 @@ export function RecuperarSenhaForm() {
     try {
       const dados = await apiRequest<{ mensagem?: string }>("/esqueci-senha", {
         method: "POST",
-        token: null,
+        pularRefresh: true,
         body: { email: emailLimpo },
       });
 
@@ -103,7 +103,7 @@ export function RecuperarSenhaForm() {
         "/redefinir-senha",
         {
           method: "POST",
-          token: null,
+          pularRefresh: true,
           body: {
             email: email.trim().toLowerCase(),
             codigo: codigoLimpo,

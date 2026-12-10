@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 
 const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL || "https://site-guia-assis.vercel.app";
+  process.env.NEXT_PUBLIC_SITE_URL || "https://guiaassis.vercel.app";
 
 export default function robots(): MetadataRoute.Robots {
   return {

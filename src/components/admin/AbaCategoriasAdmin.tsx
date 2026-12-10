@@ -11,14 +11,12 @@ import { ApiError } from "@/lib/api";
 import type { Categoria } from "@/types";
 
 interface AbaCategoriasAdminProps {
-  token: string;
   categorias: Categoria[];
   aoAtualizarDados: () => Promise<void>;
   aoFiltrarPontosPorCategoria: (idCategoria: string) => void;
 }
 
 export function AbaCategoriasAdmin({
-  token,
   categorias,
   aoAtualizarDados,
   aoFiltrarPontosPorCategoria,
@@ -44,7 +42,7 @@ export function AbaCategoriasAdmin({
 
     setCriando(true);
     try {
-      const resp = await criarCategoriaAdmin(token, limpo);
+      const resp = await criarCategoriaAdmin(limpo);
       setNovoNome("");
       mostrarAlerta(resp.mensagem || "Categoria criada!", "sucesso", 2800);
       await aoAtualizarDados();
@@ -68,7 +66,7 @@ export function AbaCategoriasAdmin({
 
     setSalvandoId(id);
     try {
-      const resp = await editarCategoriaAdmin(token, id, limpo);
+      const resp = await editarCategoriaAdmin(id, limpo);
       setEditandoId(null);
       mostrarAlerta(resp.mensagem || "Categoria atualizada!", "sucesso", 2800);
       await aoAtualizarDados();
@@ -88,7 +86,7 @@ export function AbaCategoriasAdmin({
 
     setSalvandoId(cat.id);
     try {
-      const resp = await excluirCategoriaAdmin(token, cat.id);
+      const resp = await excluirCategoriaAdmin(cat.id);
       mostrarAlerta(resp.mensagem || "Categoria excluída!", "sucesso", 2800);
       await aoAtualizarDados();
     } catch (erro) {

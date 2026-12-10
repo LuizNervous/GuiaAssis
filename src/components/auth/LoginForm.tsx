@@ -20,7 +20,7 @@ export function LoginForm() {
 
   useEffect(() => {
     if (usuario) {
-      router.replace("/perfil");
+      router.replace("/servicos");
     }
   }, [router, usuario]);
 
@@ -36,7 +36,7 @@ export function LoginForm() {
     setEnviando(true);
     try {
       const dados = await fazerLogin(emailLimpo, senha);
-      entrar(dados.token, dados.usuario);
+      entrar(dados.usuario);
       mostrarAlerta(
         `Bem-vindo, ${dados.usuario.nome}! Redirecionando...`,
         "sucesso",

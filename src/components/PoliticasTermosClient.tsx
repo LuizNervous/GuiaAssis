@@ -89,7 +89,7 @@ const SECOES_PRIVACIDADE: ClausulaInfo[] = [
     indice: "3. GPS, navegador e cookies",
     titulo: "Geolocalização, armazenamento local e cookies",
     textoBusca:
-      "geolocalizacao gps perto de mim armazenamento local cookies localstorage sessionstorage tema tamanhofonte token usuario emailpendente",
+      "geolocalizacao gps perto de mim armazenamento local cookies httponly access_token refresh_token localstorage sessionstorage tema tamanhofonte emailpendente",
   },
   {
     id: "priv-terceiros",
@@ -105,7 +105,7 @@ const SECOES_PRIVACIDADE: ClausulaInfo[] = [
     indice: "5. Segurança e retenção",
     titulo: "Como protegemos e por quanto tempo guardamos",
     textoBusca:
-      "seguranca retencao https ssl bcrypt token jwt helmet cors sharp retencao exclusao conta foto",
+      "seguranca retencao https ssl bcrypt token jwt access refresh cookie httponly helmet cors sharp retencao exclusao conta foto",
   },
   {
     id: "priv-direitos",
@@ -558,7 +558,7 @@ export function PoliticasTermosClient() {
                   </div>
                   <p className="max-w-3xl leading-relaxed text-ink-secondary">
                     O <strong className="text-ink">Guia Assis</strong>{" "}
-                    (site-guia-assis.vercel.app) é um guia digital gratuito
+                    (guiaassis.vercel.app) é um guia digital gratuito
                     sobre Assis Chateaubriand (PR), desenvolvido como Projeto
                     Final de Curso (PFC) por estudantes de Informática. Ele
                     reúne mapa interativo, listagem de serviços, pontos de
@@ -1234,7 +1234,10 @@ export function PoliticasTermosClient() {
                     <strong className="text-ink">
                       Cookies e armazenamento local:
                     </strong>{" "}
-                    não usamos cookies próprios de rastreamento ou publicidade.
+                    não usamos cookies de rastreamento ou publicidade — apenas
+                    cookies essenciais de autenticação protegidos (
+                    <code className="font-mono text-xs text-ink">HttpOnly</code>
+                    ) para manter sua sessão segura.
                   </p>
 
                   <div className="rounded-xl border border-line bg-page">
@@ -1272,14 +1275,23 @@ export function PoliticasTermosClient() {
                           </li>
                           <li>
                             <code className="font-mono text-xs text-ink">
-                              token
+                              access_token
                             </code>{" "}
                             e{" "}
                             <code className="font-mono text-xs text-ink">
-                              usuario
+                              refresh_token
                             </code>{" "}
-                            (localStorage) — mantêm sua sessão ativa por até 2
-                            horas.
+                            (cookies essenciais{" "}
+                            <code className="font-mono text-xs text-ink">
+                              HttpOnly
+                            </code>
+                            ) — autenticam e renovam sua sessão com segurança,
+                            sem exposição ao JavaScript do navegador (não
+                            salvamos tokens no{" "}
+                            <code className="font-mono text-xs text-ink">
+                              localStorage
+                            </code>
+                            ).
                           </li>
                           <li>
                             <code className="font-mono text-xs text-ink">
@@ -1395,10 +1407,14 @@ export function PoliticasTermosClient() {
                   </div>
                   <p className="max-w-3xl leading-relaxed text-ink-secondary">
                     Aplicamos boas práticas de segurança: HTTPS e SSL no banco,
-                    senhas com hash bcrypt, tokens JWT com validade de 2 horas e
-                    controle de versão (invalida sessões antigas após troca de
-                    senha ou bloqueio), Helmet, CORS restrito e reprocessamento
-                    de imagens com Sharp (removendo metadados extras).
+                    senhas com hash bcrypt, autenticação por access token de
+                    curta duração e refresh token com rotação armazenados em
+                    cookies{" "}
+                    <code className="font-mono text-xs text-ink">HttpOnly</code>{" "}
+                    e controle de revogação (invalida sessões antigas após
+                    logout, troca de senha ou bloqueio), Helmet, CORS restrito e
+                    reprocessamento de imagens com Sharp (removendo metadados
+                    extras).
                   </p>
                   <p className="max-w-3xl leading-relaxed text-ink-secondary">
                     Seus dados permanecem armazenados enquanto sua conta estiver
