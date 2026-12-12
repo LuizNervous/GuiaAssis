@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description:
     "Leia os Termos de Uso e a Política de Privacidade do Guia Assis de forma clara e direta. Saiba como seus dados são tratados, seus direitos pela LGPD e as regras de uso da plataforma.",
   alternates: {
-    canonical: "/politicas&termos",
+    canonical: "/politicas-termos",
   },
   openGraph: {
     title: "Termos de Uso e Política de Privacidade | Guia Assis",

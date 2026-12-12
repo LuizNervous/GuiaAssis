@@ -190,7 +190,7 @@ export function PoliticasTermosClient() {
     setDocAtual(novoDoc);
     setBusca("");
     setIndiceMobileAberto(false);
-    router.replace(`/politicas&termos?doc=${novoDoc}`, { scroll: false });
+    router.replace(`/politicas-termos?doc=${novoDoc}`, { scroll: false });
     if (rolarTopo) {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -206,7 +206,7 @@ export function PoliticasTermosClient() {
   }
 
   function copiarAncora(id: string) {
-    const url = `${window.location.origin}/politicas&termos?doc=${docAtual}#${id}`;
+    const url = `${window.location.origin}/politicas-termos?doc=${docAtual}#${id}`;
     void copiarTexto(url, "Link da seção copiado!");
   }
 

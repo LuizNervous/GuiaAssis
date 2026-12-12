@@ -90,14 +90,14 @@ export function AuthShell({
               <p className="mt-6 text-center text-xs leading-relaxed text-ink-muted">
                 Ao continuar, você concorda com os{" "}
                 <Link
-                  href="/politicas&termos?doc=termos"
+                  href="/politicas-termos?doc=termos"
                   className="font-semibold text-accent hover:underline"
                 >
                   Termos de Uso
                 </Link>{" "}
                 e a{" "}
                 <Link
-                  href="/politicas&termos?doc=privacidade"
+                  href="/politicas-termos?doc=privacidade"
                   className="font-semibold text-accent hover:underline"
                 >
                   Política de Privacidade

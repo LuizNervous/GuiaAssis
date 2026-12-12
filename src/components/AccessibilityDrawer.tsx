@@ -352,7 +352,7 @@ export function AccessibilityDrawer({
 
         <div className="flex items-center justify-center gap-3 border-t border-line px-6 py-3.5 text-xs text-ink-muted">
           <Link
-            href="/politicas&termos?doc=termos"
+            href="/politicas-termos?doc=termos"
             onClick={aoFechar}
             className="hover:text-accent hover:underline"
           >
@@ -360,7 +360,7 @@ export function AccessibilityDrawer({
           </Link>
           <span aria-hidden="true">/</span>
           <Link
-            href="/politicas&termos?doc=privacidade"
+            href="/politicas-termos?doc=privacidade"
             onClick={aoFechar}
             className="hover:text-accent hover:underline"
           >

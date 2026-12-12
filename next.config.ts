@@ -57,8 +57,8 @@ const nextConfig: NextConfig = {
       { source: "/mapa/index.html", destination: "/mapa", permanent: true },
       { source: "/servicos/index.html", destination: "/servicos", permanent: true },
       { source: "/historia/index.html", destination: "/historia", permanent: true },
-      { source: "/legal/index.html", destination: "/politicas&termos", permanent: true },
-      { source: "/legal", destination: "/politicas&termos", permanent: true },
+      { source: "/legal/index.html", destination: "/politicas-termos", permanent: true },
+      { source: "/legal", destination: "/politicas-termos", permanent: true },
       { source: "/login/login.html", destination: "/login", permanent: true },
       { source: "/login/cadastro.html", destination: "/cadastro", permanent: true },
       {

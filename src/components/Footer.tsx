@@ -69,7 +69,7 @@ export function Footer() {
             <ul className="mt-3 space-y-2 text-sm text-ink-secondary">
               <li>
                 <Link
-                  href="/politicas&termos?doc=termos"
+                  href="/politicas-termos?doc=termos"
                   className="transition-colors hover:text-accent"
                 >
                   Termos de Uso
@@ -77,7 +77,7 @@ export function Footer() {
               </li>
               <li>
                 <Link
-                  href="/politicas&termos?doc=privacidade"
+                  href="/politicas-termos?doc=privacidade"
                   className="transition-colors hover:text-accent"
                 >
                   Política de Privacidade
