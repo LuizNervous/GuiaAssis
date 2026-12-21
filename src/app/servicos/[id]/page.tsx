@@ -11,6 +11,100 @@ import {
 import { urlImagemPonto } from "@/lib/imagens";
 import type { AvaliacaoPonto, Ponto } from "@/types";
 
+const SITE_URL = (
+  process.env.NEXT_PUBLIC_SITE_URL || "https://guiaassis.vercel.app"
+).replace(/\/$/, "");
+
+function urlAbsolutaImagem(imagem: string | null): string {
+  const url = urlImagemPonto(imagem);
+  if (/^https?:\/\//i.test(url)) return url;
+  return `${SITE_URL}${url.startsWith("/") ? url : `/${url}`}`;
+}
+
+function montarJsonLdPonto(ponto: Ponto) {
+  const categoriaNormalizada = (ponto.categoria_nome || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+  const ehTurismo = /(turism|lazer|praca|parque|monumento|cultur|museu)/.test(
+    categoriaNormalizada,
+  );
+
+  const lat = Number(ponto.latitude);
+  const lng = Number(ponto.longitude);
+  const temGeo =
+    Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0);
+
+  const totalAvaliacoes = Number(ponto.total_avaliacoes) || 0;
+  const mediaNota = Number(ponto.media_nota) || 0;
+  const urlPonto = `${SITE_URL}/servicos/${ponto.id}`;
+
+  const entidadeLocal: Record<string, unknown> = {
+    "@type": ehTurismo ? "TouristAttraction" : "LocalBusiness",
+    name: ponto.nome,
+    url: urlPonto,
+    image: urlAbsolutaImagem(ponto.imagem),
+    ...(ponto.descricao ? { description: ponto.descricao } : {}),
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: ponto.endereco,
+      addressLocality: "Assis Chateaubriand",
+      addressRegion: "PR",
+      addressCountry: "BR",
+    },
+    ...(temGeo
+      ? {
+          geo: {
+            "@type": "GeoCoordinates",
+            latitude: lat,
+            longitude: lng,
+          },
+        }
+      : {}),
+    ...(totalAvaliacoes > 0 && mediaNota > 0
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: Number(mediaNota.toFixed(1)),
+            reviewCount: totalAvaliacoes,
+            bestRating: 5,
+            worstRating: 1,
+          },
+        }
+      : {}),
+  };
+
+  const breadcrumb = {
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      {
+        "@type": "ListItem",
+        position: 1,
+        name: "Início",
+        item: `${SITE_URL}/`,
+      },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: "Guia de Serviços",
+        item: `${SITE_URL}/servicos`,
+      },
+      {
+        "@type": "ListItem",
+        position: 3,
+        name: ponto.nome,
+        item: urlPonto,
+      },
+    ],
+  };
+
+  return {
+    "@context": "https://schema.org",
+    "@graph": [entidadeLocal, breadcrumb],
+  };
+}
+
 export async function generateMetadata({
   params,
 }: PageProps<"/servicos/[id]">): Promise<Metadata> {
@@ -29,10 +123,21 @@ export async function generateMetadata({
       openGraph: {
         title: `${ponto.nome} | Guia Assis`,
         description: ponto.descricao || ponto.endereco,
-        images: [urlImagemPonto(ponto.imagem)],
+        type: "website",
+      },
+      twitter: {
+        card: "summary_large_image",
+        title: `${ponto.nome} | Guia Assis`,
+        description: ponto.descricao || ponto.endereco,
       },
     };
-  } catch {
+  } catch (erro) {
+    if (erro instanceof ApiError && erro.status === 404) {
+      return {
+        title: "Local não encontrado",
+        robots: { index: false, follow: false },
+      };
+    }
     return {
       title: "Detalhes do Local",
       description: "Veja informações, rotas e avaliações no Guia Assis.",
@@ -82,11 +187,21 @@ async function DetalhesPontoCarregado({
     avaliacoes = [];
   }
 
+  const jsonLd = montarJsonLdPonto(ponto);
+
   return (
-    <AvaliacaoPontoClient
-      pontoInicial={ponto}
-      avaliacoesIniciais={avaliacoes}
-    />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
+      <AvaliacaoPontoClient
+        pontoInicial={ponto}
+        avaliacoesIniciais={avaliacoes}
+      />
+    </>
   );
 }
 

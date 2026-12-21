@@ -3,9 +3,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { urlFotoUsuario } from "@/lib/imagens";
+import { useMontado, useRolou } from "@/lib/useMontado";
 import { AccessibilityDrawer } from "./AccessibilityDrawer";
 
 export function Header() {
@@ -13,16 +14,8 @@ export function Header() {
   const { usuario, ehAdmin } = useAuth();
   const [menuAberto, setMenuAberto] = useState(false);
   const [erroFoto, setErroFoto] = useState(false);
-  const [rolou, setRolou] = useState(false);
-  const [montado, setMontado] = useState(false);
-
-  useEffect(() => {
-    setMontado(true);
-    const aoRolar = () => setRolou(window.scrollY > 12);
-    aoRolar();
-    window.addEventListener("scroll", aoRolar, { passive: true });
-    return () => window.removeEventListener("scroll", aoRolar);
-  }, []);
+  const rolou = useRolou(12);
+  const montado = useMontado();
 
   const usuarioExibido = montado ? usuario : null;
   const ehAdminExibido = montado ? ehAdmin : false;

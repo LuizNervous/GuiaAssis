@@ -1,7 +1,10 @@
-import type { Metadata } from "next";
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
+import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Plus_Jakarta_Sans } from "next/font/google";
 import { Suspense } from "react";
 import { BackToTop } from "@/components/BackToTop";
+import { CookieConsentBanner } from "@/components/CookieConsentBanner";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
@@ -26,6 +29,15 @@ const bodyFont = Plus_Jakarta_Sans({
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL || "https://guiaassis.vercel.app";
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#2563eb" },
+    { media: "(prefers-color-scheme: dark)", color: "#0d1321" },
+  ],
+};
+
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
@@ -36,7 +48,15 @@ export const metadata: Metadata = {
   description:
     "Guia Assis: o guia digital completo de Assis Chateaubriand (PR). Explore o mapa interativo com gastronomia, turismo, farmácias, hospitais, serviços locais e história da cidade.",
   icons: {
-    icon: "/imagens/icone.png",
+    icon: [
+      { url: "/imagens/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/imagens/icone.png", type: "image/png" },
+    ],
+  },
+  appleWebApp: {
+    capable: true,
+    title: "Guia Assis",
+    statusBarStyle: "default",
   },
   alternates: {
     canonical: "/",
@@ -79,15 +99,36 @@ const SCRIPT_PREFERENCIAS_INICIAIS = `
 })();
 `;
 
-const JSON_LD_WEBSITE = {
+const JSON_LD_ESTRUTURADO = {
   "@context": "https://schema.org",
-  "@type": "WebSite",
-  name: "Guia Assis",
-  alternateName: "Site Guia de Assis Chateaubriand",
-  url: `${SITE_URL}/`,
-  inLanguage: "pt-BR",
-  description:
-    "Guia completo de Assis Chateaubriand (PR) com mapa interativo, gastronomia, turismo, farmácias, hospitais, serviços locais e história da cidade.",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      name: "Guia Assis",
+      alternateName: "Site Guia de Assis Chateaubriand",
+      url: `${SITE_URL}/`,
+      inLanguage: "pt-BR",
+      description:
+        "Guia completo de Assis Chateaubriand (PR) com mapa interativo, gastronomia, turismo, farmácias, hospitais, serviços locais e história da cidade.",
+    },
+    {
+      "@type": "Organization",
+      name: "Guia Assis",
+      url: `${SITE_URL}/`,
+      logo: `${SITE_URL}/imagens/icone.png`,
+      email: "guia.assis.pr@gmail.com",
+      areaServed: {
+        "@type": "City",
+        name: "Assis Chateaubriand",
+        address: {
+          "@type": "PostalAddress",
+          addressLocality: "Assis Chateaubriand",
+          addressRegion: "PR",
+          addressCountry: "BR",
+        },
+      },
+    },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -104,7 +145,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         />
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD_WEBSITE) }}
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(JSON_LD_ESTRUTURADO).replace(/</g, "\\u003c"),
+          }}
         />
       </head>
       <body className="flex min-h-full flex-col bg-page text-ink">
@@ -134,9 +177,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Suspense fallback={null}>
             <MobileBottomNav />
           </Suspense>
+          <CookieConsentBanner />
+          <WidgetsExternos />
         </Providers>
-
-        <WidgetsExternos />
+        <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );

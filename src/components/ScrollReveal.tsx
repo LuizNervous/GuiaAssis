@@ -37,8 +37,8 @@ export function ScrollReveal({
       typeof IntersectionObserver === "undefined" ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
     ) {
-      setVisivel(true);
-      return;
+      const quadro = window.requestAnimationFrame(() => setVisivel(true));
+      return () => window.cancelAnimationFrame(quadro);
     }
 
     const observer = new IntersectionObserver(

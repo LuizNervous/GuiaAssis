@@ -13,7 +13,13 @@ let callbackCredencialAtual:
   | null = null;
 let googleSdkInicializada = false;
 
-export function GoogleLoginButton({ texto = "signin_with" }: { texto?: "signin_with" | "signup_with" | "continue_with" }) {
+export function GoogleLoginButton({
+  texto = "signin_with",
+  destinoPosLogin = "/servicos",
+}: {
+  texto?: "signin_with" | "signup_with" | "continue_with";
+  destinoPosLogin?: string;
+}) {
   const router = useRouter();
   const { entrar } = useAuth();
   const { mostrarAlerta } = useToast();
@@ -33,7 +39,7 @@ export function GoogleLoginButton({ texto = "signin_with" }: { texto?: "signin_w
         const dados = await fazerLoginGoogle(response.credential);
         entrar(dados.usuario);
         mostrarAlerta(`Bem-vindo, ${dados.usuario.nome}!`, "sucesso", 3000);
-        router.push("/servicos");
+        router.push(destinoPosLogin);
       } catch (erro) {
         const msg =
           erro instanceof ApiError
@@ -44,7 +50,7 @@ export function GoogleLoginButton({ texto = "signin_with" }: { texto?: "signin_w
         setAutenticando(false);
       }
     },
-    [entrar, mostrarAlerta, router],
+    [destinoPosLogin, entrar, mostrarAlerta, router],
   );
 
   const inicializarBotao = useCallback(() => {

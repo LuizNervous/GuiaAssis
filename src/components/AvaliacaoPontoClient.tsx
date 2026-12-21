@@ -118,18 +118,65 @@ export function AvaliacaoPontoClient({
     }
   }
 
+  async function compartilharLocal() {
+    const url = window.location.href;
+    const texto = ponto.descricao
+      ? `${ponto.nome} — ${ponto.descricao}`
+      : `${ponto.nome} (${ponto.endereco}) no Guia Assis`;
+
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: `${ponto.nome} | Guia Assis`,
+          text: texto,
+          url,
+        });
+        return;
+      } catch (erro) {
+        // Usuário cancelou o diálogo nativo de compartilhamento
+        if (erro instanceof DOMException && erro.name === "AbortError") {
+          return;
+        }
+      }
+    }
+
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        mostrarAlerta("Link copiado para a área de transferência!", "sucesso", 2800);
+        return;
+      }
+    } catch {
+      // Fallback abaixo caso a permissão de área de transferência seja negada
+    }
+
+    mostrarAlerta(
+      "Não foi possível copiar automaticamente. Copie o endereço na barra do navegador.",
+      "info",
+      4000,
+    );
+  }
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      {/* Navegação de volta */}
+      {/* Navegação estrutural (Breadcrumbs) */}
       <nav aria-label="Navegação estrutural" className="mb-6 text-sm">
         <ol className="flex flex-wrap items-center gap-2 text-ink-muted">
+          <li>
+            <Link href="/" className="hover:text-accent hover:underline">
+              Início
+            </Link>
+          </li>
+          <li aria-hidden="true">/</li>
           <li>
             <Link href="/servicos" className="hover:text-accent hover:underline">
               Guia de Serviços
             </Link>
           </li>
           <li aria-hidden="true">/</li>
-          <li className="font-medium text-ink">{ponto.nome}</li>
+          <li aria-current="page" className="font-medium text-ink">
+            {ponto.nome}
+          </li>
         </ol>
       </nav>
 
@@ -232,6 +279,29 @@ export function AvaliacaoPontoClient({
                   </a>
                 </>
               )}
+
+              <button
+                type="button"
+                onClick={() => void compartilharLocal()}
+                className="btn-sutil inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-line bg-page px-4 py-2.5 text-xs font-semibold text-ink hover:border-accent hover:text-accent"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="h-4 w-4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="18" cy="5" r="3" />
+                  <circle cx="6" cy="12" r="3" />
+                  <circle cx="18" cy="19" r="3" />
+                  <path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98" />
+                </svg>
+                Compartilhar
+              </button>
             </div>
           </div>
         </div>

@@ -16,6 +16,7 @@
   --border-strong: #b6c7de;
   --danger: #b91c1c;
   --danger-soft: #fee2e2;
+  --danger-contrast: #ffffff;
   --success: #15803d;
   --success-soft: #dcfce7;
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
@@ -39,6 +40,7 @@ html[data-tema="escuro"] {
   --border-strong: #374c70;
   --danger: #f87171;
   --danger-soft: rgba(248, 113, 113, 0.16);
+  --danger-contrast: #0b1220;
   --success: #4ade80;
   --success-soft: rgba(74, 222, 128, 0.16);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
@@ -63,6 +65,7 @@ html[data-tema="contraste"] {
   --border-strong: #ffff00;
   --danger: #ff6b6b;
   --danger-soft: #2a0000;
+  --danger-contrast: #000000;
   --success: #ffff00;
   --success-soft: #1a1a00;
   --shadow-sm: none;
@@ -87,6 +90,7 @@ html[data-tema="dicromacia"] {
   --border-strong: #ffd700;
   --danger: #ffd700;
   --danger-soft: #003366;
+  --danger-contrast: #00152b;
   --success: #ffd700;
   --success-soft: #003366;
   --shadow-sm: none;
@@ -133,6 +137,9 @@ html[data-tema="monocromacia"] body {
   --color-accent-contrast: var(--accent-contrast);
   --color-line: var(--border);
   --color-line-strong: var(--border-strong);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-contrast: var(--danger-contrast);
   --font-sans: var(--font-body), system-ui, -apple-system, sans-serif;
   --font-display: var(--font-display-face), system-ui, sans-serif;
 }
@@ -175,6 +182,21 @@ input,
 select {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  select:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [role="button"][aria-disabled="true"],
+  select:disabled {
+    cursor: not-allowed;
+  }
 }
 
 .no-scrollbar {
@@ -468,6 +490,62 @@ html[data-tema="escuro"] .card-moderno:hover {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Aviso e diálogo de confirmação */
+@keyframes avisoFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.notice-fade-in {
+  animation: avisoFadeIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.confirm-dialog::backdrop {
+  background: rgba(8, 19, 38, 0.55);
+  backdrop-filter: blur(2px);
+}
+
+.confirm-dialog[open] {
+  animation: avisoFadeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Animação de entrada e saída dos Toasts */
+@keyframes toastEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toastExit {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+}
+
+.toast-enter {
+  animation: toastEnter 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.toast-exit {
+  animation: toastExit 0.18s ease-in forwards;
 }
 
 /* Estilização limpa do Google Tradutor */

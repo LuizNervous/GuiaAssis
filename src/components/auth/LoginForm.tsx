@@ -1,15 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/contexts/ToastContext";
 import { ApiError, fazerLogin } from "@/lib/api";
+import { sanitizarDestinoPosLogin } from "@/lib/redirecionamento";
 import { GoogleLoginButton } from "./GoogleLoginButton";
 
 export function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const destinoPosLogin = sanitizarDestinoPosLogin(searchParams.get("next"));
   const { usuario, entrar } = useAuth();
   const { mostrarAlerta } = useToast();
 
@@ -20,9 +23,9 @@ export function LoginForm() {
 
   useEffect(() => {
     if (usuario) {
-      router.replace("/servicos");
+      router.replace(destinoPosLogin);
     }
-  }, [router, usuario]);
+  }, [destinoPosLogin, router, usuario]);
 
   async function aoEnviar(evento: React.FormEvent) {
     evento.preventDefault();
@@ -42,7 +45,7 @@ export function LoginForm() {
         "sucesso",
         3000,
       );
-      router.push("/servicos");
+      router.push(destinoPosLogin);
     } catch (erro) {
       if (
         erro instanceof ApiError &&
@@ -147,7 +150,10 @@ export function LoginForm() {
         <div className="flex-1 border-t border-line" />
       </div>
 
-      <GoogleLoginButton texto="signin_with" />
+      <GoogleLoginButton
+        texto="signin_with"
+        destinoPosLogin={destinoPosLogin}
+      />
     </div>
   );
 }

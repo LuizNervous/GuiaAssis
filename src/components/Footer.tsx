@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { BotaoPreferenciasCookies } from "@/components/BotaoPreferenciasCookies";
 
 export function Footer() {
   return (
@@ -82,6 +83,9 @@ export function Footer() {
                 >
                   Política de Privacidade
                 </Link>
+              </li>
+              <li>
+                <BotaoPreferenciasCookies />
               </li>
               <li>
                 <a

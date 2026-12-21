@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/contexts/ToastContext";
 import { ApiError, apiRequest } from "@/lib/api";
+import { useMontado } from "@/lib/useMontado";
 import type { RespostaAuth } from "@/types";
 
 export function VerificarEmailForm() {
@@ -13,22 +14,25 @@ export function VerificarEmailForm() {
   const { entrar } = useAuth();
   const { mostrarAlerta } = useToast();
 
+  const montado = useMontado();
   const [emailPendente, setEmailPendente] = useState<string>("");
-  const [verificadoMount, setVerificadoMount] = useState(false);
+  const [lido, setLido] = useState(false);
+  // Lê o e-mail pendente uma única vez, ao montar no cliente.
+  if (montado && !lido) {
+    setLido(true);
+    setEmailPendente(window.sessionStorage.getItem("emailPendente") || "");
+  }
+  const verificadoMount = lido && emailPendente !== "";
   const [codigo, setCodigo] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [reenviando, setReenviando] = useState(false);
   const [segundosRestantes, setSegundosRestantes] = useState(0);
 
   useEffect(() => {
-    const salvo = window.sessionStorage.getItem("emailPendente") || "";
-    if (!salvo) {
+    if (lido && !emailPendente) {
       router.replace("/cadastro");
-      return;
     }
-    setEmailPendente(salvo);
-    setVerificadoMount(true);
-  }, [router]);
+  }, [lido, emailPendente, router]);
 
   useEffect(() => {
     if (segundosRestantes <= 0) return;

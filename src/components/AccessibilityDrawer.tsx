@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useAccessibility } from "@/contexts/AccessibilityContext";
+import { useConsent } from "@/contexts/ConsentContext";
+import { useMontado } from "@/lib/useMontado";
 import type { TemaAcessibilidade } from "@/types";
 
 interface NavItem {
@@ -90,11 +92,8 @@ export function AccessibilityDrawer({
     mudarTamanhoFonte,
     resetarPreferencias,
   } = useAccessibility();
-  const [montado, setMontado] = useState(false);
-
-  useEffect(() => {
-    setMontado(true);
-  }, []);
+  const { permiteTerceiros, aceitarTodos } = useConsent();
+  const montado = useMontado();
 
   const temaExibido: TemaAcessibilidade = montado ? tema : "padrao";
   const fonteExibida = montado ? tamanhoFonte : 100;
@@ -131,6 +130,7 @@ export function AccessibilityDrawer({
         aria-modal="true"
         aria-label="Configurações e acessibilidade"
         aria-hidden={!aberto}
+        inert={!aberto}
         className={`fixed top-0 right-0 z-[1100] flex h-dvh w-full max-w-sm flex-col border-l border-line bg-surface text-ink shadow-2xl transition-transform duration-300 ease-out ${
           aberto ? "translate-x-0" : "translate-x-full pointer-events-none"
         }`}
@@ -346,7 +346,26 @@ export function AccessibilityDrawer({
             >
               Idioma / Language
             </h3>
-            <div id="google_translate_element" className="min-h-10" />
+            <div
+              id="google_translate_element"
+              className={permiteTerceiros ? "min-h-10" : "hidden"}
+              suppressHydrationWarning
+            />
+            {!permiteTerceiros && (
+              <div className="space-y-2.5 rounded-xl border border-line bg-page p-3.5 text-xs text-ink-secondary">
+                <p className="leading-relaxed">
+                  A tradução automática utiliza o serviço externo do Google
+                  Tradutor.
+                </p>
+                <button
+                  type="button"
+                  onClick={aceitarTodos}
+                  className="min-h-[38px] rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-accent-contrast transition-colors hover:bg-accent-hover"
+                >
+                  Ativar tradução
+                </button>
+              </div>
+            )}
           </section>
         </div>
 

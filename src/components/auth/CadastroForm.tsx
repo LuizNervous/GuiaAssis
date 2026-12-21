@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/contexts/ToastContext";
 import { ApiError, apiRequest } from "@/lib/api";
+import { useMontado } from "@/lib/useMontado";
 import { GoogleLoginButton } from "./GoogleLoginButton";
 import {
   PasswordStrengthPanel,
@@ -41,12 +42,9 @@ export function CadastroForm() {
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [enviando, setEnviando] = useState(false);
 
-  const [limitesData, setLimitesData] = useState<{
-    min?: string;
-    max?: string;
-  }>({});
-
-  useEffect(() => {
+  const montado = useMontado();
+  const limitesData = useMemo<{ min?: string; max?: string }>(() => {
+    if (!montado) return {};
     const hoje = new Date();
     const maxData = new Date(
       hoje.getFullYear() - 3,
@@ -58,11 +56,11 @@ export function CadastroForm() {
       hoje.getMonth(),
       hoje.getDate(),
     );
-    setLimitesData({
+    return {
       min: minData.toISOString().split("T")[0],
       max: maxData.toISOString().split("T")[0],
-    });
-  }, []);
+    };
+  }, [montado]);
 
   useEffect(() => {
     if (usuario) {

@@ -2,17 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useMontado } from "@/lib/useMontado";
 
 export function MobileBottomNav() {
   const pathname = usePathname() || "/";
   const { usuario } = useAuth();
-  const [montado, setMontado] = useState(false);
-
-  useEffect(() => {
-    setMontado(true);
-  }, []);
+  const montado = useMontado();
 
   const usuarioExibido = montado ? usuario : null;
 

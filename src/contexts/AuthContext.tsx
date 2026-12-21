@@ -96,11 +96,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [carregarFavoritos, limparSessaoLocal, mostrarAlerta]);
 
   useEffect(() => {
+    let ativo = true;
     limparLegadoLocalStorage();
     const cancelarListener = aoExpirarSessao(limparSessaoLocal);
-    void recarregarUsuario();
-    return cancelarListener;
-  }, [limparSessaoLocal, recarregarUsuario]);
+
+    async function inicializarSessao() {
+      try {
+        const { usuario: usuarioAtual } = await buscarUsuarioAtual();
+        if (!ativo) return;
+        setUsuario(usuarioAtual);
+        try {
+          const lista = await listarFavoritosUsuario();
+          if (ativo) {
+            setFavoritosIds(new Set(lista.map((ponto) => Number(ponto.id))));
+          }
+        } catch {
+          // Favoritos são secundários; não bloqueiam a sessão
+        }
+      } catch (erro) {
+        if (!ativo) return;
+        if (erro instanceof ApiError) {
+          if (erro.status === 401) {
+            limparSessaoLocal();
+          } else if (
+            erro.status === 403 &&
+            erro.dados?.codigo === "CONTA_BLOQUEADA"
+          ) {
+            limparSessaoLocal();
+            mostrarAlerta(
+              erro.message || "Sua conta está bloqueada pelo administrador.",
+              "erro",
+              5000,
+            );
+          }
+        }
+      } finally {
+        if (ativo) setCarregando(false);
+      }
+    }
+
+    void inicializarSessao();
+    return () => {
+      ativo = false;
+      cancelarListener();
+    };
+  }, [limparSessaoLocal, mostrarAlerta]);
 
   const entrar = useCallback(
     (novoUsuario: Usuario) => {

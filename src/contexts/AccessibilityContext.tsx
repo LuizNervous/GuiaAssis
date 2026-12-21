@@ -6,9 +6,10 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { useMontado } from "@/lib/useMontado";
 import type { TemaAcessibilidade } from "@/types";
 
 const TEMAS_VALIDOS = new Set<TemaAcessibilidade>([
@@ -45,45 +46,69 @@ function lerFonteInicial(): number {
   return salvo;
 }
 
+const ouvintes = new Set<() => void>();
+
+function inscrever(aoMudar: () => void) {
+  ouvintes.add(aoMudar);
+  window.addEventListener("storage", aoMudar);
+  return () => {
+    ouvintes.delete(aoMudar);
+    window.removeEventListener("storage", aoMudar);
+  };
+}
+
+function notificar() {
+  ouvintes.forEach((ouvinte) => ouvinte());
+}
+
+function gravar(chave: string, valor: string) {
+  try {
+    window.localStorage.setItem(chave, valor);
+  } catch {
+    // Armazenamento indisponível (modo privado, cota): ignora.
+  }
+  notificar();
+}
+
+const temaNoServidor = (): TemaAcessibilidade => "padrao";
+const fonteNoServidor = () => 100;
+
 export function AccessibilityProvider({ children }: { children: ReactNode }) {
-  const [tema, setTema] = useState<TemaAcessibilidade>("padrao");
-  const [tamanhoFonte, setTamanhoFonte] = useState<number>(100);
-  const [hidratado, setHidratado] = useState(false);
+  const tema = useSyncExternalStore(inscrever, lerTemaInicial, temaNoServidor);
+  const tamanhoFonte = useSyncExternalStore(
+    inscrever,
+    lerFonteInicial,
+    fonteNoServidor,
+  );
+  const montado = useMontado();
 
+  // Aplica as preferências no <html>. Só depois de montar, para não sobrescrever
+  // o valor aplicado pelo script inicial durante a hidratação.
   useEffect(() => {
-    setTema(lerTemaInicial());
-    setTamanhoFonte(lerFonteInicial());
-    setHidratado(true);
-  }, []);
-
-  useEffect(() => {
-    if (!hidratado) return;
+    if (!montado) return;
     document.documentElement.setAttribute("data-tema", tema);
-    window.localStorage.setItem("tema", tema);
-  }, [tema, hidratado]);
+  }, [tema, montado]);
 
   useEffect(() => {
-    if (!hidratado) return;
+    if (!montado) return;
     document.documentElement.style.fontSize = `${tamanhoFonte}%`;
-    window.localStorage.setItem("tamanhoFonte", String(tamanhoFonte));
-  }, [tamanhoFonte, hidratado]);
+  }, [tamanhoFonte, montado]);
 
   const mudarTema = useCallback((novoTema: TemaAcessibilidade) => {
     if (TEMAS_VALIDOS.has(novoTema)) {
-      setTema(novoTema);
+      gravar("tema", novoTema);
     }
   }, []);
 
   const mudarTamanhoFonte = useCallback((novoTamanho: number) => {
     const limitado = Math.min(150, Math.max(80, Math.round(novoTamanho / 10) * 10));
-    setTamanhoFonte(limitado);
+    gravar("tamanhoFonte", String(limitado));
   }, []);
 
   const resetarPreferencias = useCallback(() => {
-    setTema("padrao");
-    setTamanhoFonte(100);
+    gravar("tema", "padrao");
+    gravar("tamanhoFonte", "100");
   }, []);
-
   const valor = useMemo(
     () => ({
       tema,

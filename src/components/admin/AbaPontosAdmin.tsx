@@ -98,9 +98,13 @@ export function AbaPontosAdmin({
 
   const inputArquivoRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
+  const [filtroInicialAnterior, setFiltroInicialAnterior] = useState(
+    filtroCategoriaInicial,
+  );
+  if (filtroCategoriaInicial !== filtroInicialAnterior) {
+    setFiltroInicialAnterior(filtroCategoriaInicial);
     setFiltroCategoria(filtroCategoriaInicial);
-  }, [filtroCategoriaInicial]);
+  }
 
   useEffect(() => {
     return () => {

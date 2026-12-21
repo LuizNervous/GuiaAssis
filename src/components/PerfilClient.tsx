@@ -3,8 +3,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useToast } from "@/contexts/ToastContext";
 import {
   ApiError,
@@ -70,6 +71,11 @@ export function PerfilClient() {
   const [tagsEdicao, setTagsEdicao] = useState<TagAvaliacao[]>([]);
   const [salvandoAv, setSalvandoAv] = useState(false);
 
+  // Confirmação de exclusão de avaliação
+  const [avaliacaoParaExcluir, setAvaliacaoParaExcluir] = useState<number | null>(
+    null,
+  );
+  const [excluindoAvaliacao, setExcluindoAvaliacao] = useState(false);
   // Exclusão de conta
   const [abrirExclusao, setAbrirExclusao] = useState(false);
   const [textoConfirmacao, setTextoConfirmacao] = useState("");
@@ -83,52 +89,64 @@ export function PerfilClient() {
     }
   }, [carregando, router, usuario]);
 
-  useEffect(() => {
-    if (usuario?.nome) {
-      setNomeEditar(usuario.nome);
-    }
-  }, [usuario?.nome]);
+  // Sincroniza o campo de nome quando o nome do usuário muda (sem useEffect).
+  const [nomeSincronizado, setNomeSincronizado] = useState<string | undefined>(
+    undefined,
+  );
+  if (usuario?.nome && usuario.nome !== nomeSincronizado) {
+    setNomeSincronizado(usuario.nome);
+    setNomeEditar(usuario.nome);
+  }
 
-  const carregarListas = useCallback(async () => {
+  useEffect(() => {
     if (!usuario) return;
-    setCarregandoDados(true);
-    try {
-      const [resPontos, resFav, resAv] = await Promise.allSettled([
-        listarPontos(300),
-        listarFavoritosUsuario(),
-        listarAvaliacoesUsuario(),
-      ]);
+    let ativo = true;
 
-      if (resPontos.status === "fulfilled") {
-        setPontosGuia(resPontos.value);
-      }
+    async function carregarListas() {
+      try {
+        const [resPontos, resFav, resAv] = await Promise.allSettled([
+          listarPontos(300),
+          listarFavoritosUsuario(),
+          listarAvaliacoesUsuario(),
+        ]);
 
-      if (resFav.status === "fulfilled") {
-        setFavoritos(resFav.value);
-      } else if (
-        resFav.reason instanceof ApiError &&
-        resFav.reason.status === 401
-      ) {
-        await sair({ silencioso: true });
-        router.replace("/login");
-        return;
-      }
+        if (!ativo) return;
 
-      if (resAv.status === "fulfilled") {
-        setAvaliacoes(resAv.value);
+        if (resPontos.status === "fulfilled") {
+          setPontosGuia(resPontos.value);
+        }
+
+        if (resFav.status === "fulfilled") {
+          setFavoritos(resFav.value);
+        } else if (
+          resFav.reason instanceof ApiError &&
+          resFav.reason.status === 401
+        ) {
+          await sair({ silencioso: true });
+          if (ativo) router.replace("/login");
+          return;
+        }
+
+        if (resAv.status === "fulfilled") {
+          setAvaliacoes(resAv.value);
+        }
+      } catch {
+        if (ativo) {
+          mostrarAlerta(
+            "Não foi possível carregar suas atividades agora.",
+            "erro",
+          );
+        }
+      } finally {
+        if (ativo) setCarregandoDados(false);
       }
-    } catch {
-      mostrarAlerta("Não foi possível carregar suas atividades agora.", "erro");
-    } finally {
-      setCarregandoDados(false);
     }
+
+    void carregarListas();
+    return () => {
+      ativo = false;
+    };
   }, [mostrarAlerta, router, sair, usuario]);
-
-  useEffect(() => {
-    if (usuario) {
-      void carregarListas();
-    }
-  }, [carregarListas, usuario]);
 
   const totalCategorias = useMemo(() => {
     const set = new Set<string>();
@@ -335,10 +353,7 @@ export function PerfilClient() {
   }
 
   async function excluirAvaliacao(id: number) {
-    if (!window.confirm("Tem certeza que deseja excluir esta avaliação?")) {
-      return;
-    }
-
+    setExcluindoAvaliacao(true);
     try {
       await apiRequest(`/usuario/avaliacoes/${id}`, {
         method: "DELETE",
@@ -351,6 +366,9 @@ export function PerfilClient() {
           ? erro.message
           : "Erro ao excluir a avaliação.";
       mostrarAlerta(msg, "erro", 4500);
+    } finally {
+      setExcluindoAvaliacao(false);
+      setAvaliacaoParaExcluir(null);
     }
   }
 
@@ -404,6 +422,20 @@ export function PerfilClient() {
 
   return (
     <div className="mx-auto grid w-full max-w-[1200px] grid-cols-1 items-start gap-7 px-4 py-8 sm:px-6 lg:grid-cols-[300px_minmax(0,1fr)]">
+      <ConfirmDialog
+        aberto={avaliacaoParaExcluir !== null}
+        titulo="Excluir avaliação?"
+        descricao="Essa ação não pode ser desfeita."
+        textoConfirmar="Excluir"
+        perigoso
+        carregando={excluindoAvaliacao}
+        onCancelar={() => setAvaliacaoParaExcluir(null)}
+        onConfirmar={() => {
+          if (avaliacaoParaExcluir !== null) {
+            void excluirAvaliacao(avaliacaoParaExcluir);
+          }
+        }}
+      />
       {/* Barra Lateral Esquerda (idêntica ao perfil original) */}
       <aside
         aria-label="Resumo do perfil"
@@ -1120,7 +1152,7 @@ export function PerfilClient() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => void excluirAvaliacao(av.id)}
+                            onClick={() => setAvaliacaoParaExcluir(av.id)}
                             className="rounded-lg border border-line bg-page px-3 py-1.5 text-xs font-semibold text-[var(--danger)] hover:border-[var(--danger)]"
                           >
                             Excluir

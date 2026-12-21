@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useToast } from "@/contexts/ToastContext";
 import { ApiError, apiRequest } from "@/lib/api";
+import { useMontado } from "@/lib/useMontado";
 import {
   PasswordStrengthPanel,
   senhaEhValida,
@@ -14,7 +15,11 @@ export function RecuperarSenhaForm() {
   const { mostrarAlerta } = useToast();
 
   const [etapa, setEtapa] = useState<1 | 2>(1);
-  const [email, setEmail] = useState("");
+  const montado = useMontado();
+  const [emailEditado, setEmail] = useState<string | null>(null);
+  const email =
+    emailEditado ??
+    (montado ? window.sessionStorage.getItem("emailRecuperacao") || "" : "");
   const [codigo, setCodigo] = useState("");
   const [novaSenha, setNovaSenha] = useState("");
   const [confirmarSenha, setConfirmarSenha] = useState("");
@@ -23,11 +28,6 @@ export function RecuperarSenhaForm() {
   const [enviandoCodigo, setEnviandoCodigo] = useState(false);
   const [redefinindo, setRedefinindo] = useState(false);
   const [segundosReenvio, setSegundosReenvio] = useState(0);
-
-  useEffect(() => {
-    const salvo = window.sessionStorage.getItem("emailRecuperacao");
-    if (salvo) setEmail(salvo);
-  }, []);
 
   useEffect(() => {
     if (segundosReenvio <= 0) return;

@@ -40,14 +40,16 @@ export function ModalReconfirmacaoAdmin({
   const [erroLocal, setErroLocal] = useState("");
 
   // Limpa credenciais da memória sempre que o modal fecha/abre
-  useEffect(() => {
+  const [abertoAnterior, setAbertoAnterior] = useState(aberto);
+  if (aberto !== abertoAnterior) {
+    setAbertoAnterior(aberto);
     if (!aberto) {
       setSenhaAdmin("");
       setEmailConfirmacao("");
       setConfirmacao("");
       setErroLocal("");
     }
-  }, [aberto]);
+  }
 
   useEffect(() => {
     if (!aberto) return;
