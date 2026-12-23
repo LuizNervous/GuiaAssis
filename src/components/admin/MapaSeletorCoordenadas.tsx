@@ -88,8 +88,17 @@ export function MapaSeletorCoordenadas({
       150,
     );
 
+    const observer =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            mapa.invalidateSize({ animate: false });
+          })
+        : null;
+    observer?.observe(container);
+
     return () => {
       window.clearTimeout(timer);
+      observer?.disconnect();
       mapa.remove();
       mapaRef.current = null;
       marcadorRef.current = null;
@@ -136,7 +145,7 @@ export function MapaSeletorCoordenadas({
   }, [latitude, longitude]);
 
   return (
-    <div className="relative h-56 w-full overflow-hidden rounded-xl border border-line bg-subtle">
+    <div className="relative h-72 w-full overflow-hidden rounded-xl border border-line bg-subtle sm:h-80 lg:h-[380px]">
       <div ref={containerRef} className="absolute inset-0 h-full w-full" />
     </div>
   );

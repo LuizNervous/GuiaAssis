@@ -118,6 +118,11 @@ html[data-tema="monocromacia"] {
   --accent-contrast: #ffffff;
   --border: #525252;
   --border-strong: #000000;
+  --danger: #000000;
+  --danger-soft: #e5e5e5;
+  --danger-contrast: #ffffff;
+  --success: #000000;
+  --success-soft: #e5e5e5;
 }
 
 html[data-tema="monocromacia"] body {
@@ -140,12 +145,15 @@ html[data-tema="monocromacia"] body {
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-danger-contrast: var(--danger-contrast);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
   --font-sans: var(--font-body), system-ui, -apple-system, sans-serif;
   --font-display: var(--font-display-face), system-ui, sans-serif;
 }
 
 html {
   scroll-behavior: smooth;
+  scroll-padding-top: 5.5rem;
   transition: font-size 0.15s ease;
 }
 

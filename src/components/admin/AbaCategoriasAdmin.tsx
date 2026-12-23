@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { IconeCategoria } from "@/components/BadgeCategoria";
 import { useToast } from "@/contexts/ToastContext";
 import {
   criarCategoriaAdmin,
@@ -178,22 +179,25 @@ export function AbaCategoriasAdmin({
               ) : (
                 <>
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-base font-bold text-ink">
-                        {cat.nome}
-                      </h3>
-                      <p className="text-xs text-ink-muted">
-                        ID #{cat.id} ·{" "}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            aoFiltrarPontosPorCategoria(String(cat.id))
-                          }
-                          className="font-semibold text-accent hover:underline"
-                        >
-                          {total} {total === 1 ? "ponto" : "pontos"}
-                        </button>
-                      </p>
+                    <div className="flex items-center gap-3">
+                      <IconeCategoria categoria={cat.nome} tamanho="lg" />
+                      <div>
+                        <h3 className="text-base font-bold text-ink">
+                          {cat.nome}
+                        </h3>
+                        <p className="text-xs text-ink-muted">
+                          ID #{cat.id} ·{" "}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              aoFiltrarPontosPorCategoria(String(cat.id))
+                            }
+                            className="font-semibold text-accent hover:underline"
+                          >
+                            {total} {total === 1 ? "ponto" : "pontos"}
+                          </button>
+                        </p>
+                      </div>
                     </div>
                   </div>
 

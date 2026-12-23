@@ -39,6 +39,7 @@ export function GoogleLoginButton({
         const dados = await fazerLoginGoogle(response.credential);
         entrar(dados.usuario);
         mostrarAlerta(`Bem-vindo, ${dados.usuario.nome}!`, "sucesso", 3000);
+        router.refresh();
         router.push(destinoPosLogin);
       } catch (erro) {
         const msg =

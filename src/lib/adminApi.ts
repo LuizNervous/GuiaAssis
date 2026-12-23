@@ -1,5 +1,10 @@
 import { apiRequest } from "@/lib/api";
-import type { Categoria } from "@/types";
+import type {
+  Categoria,
+  StatusSugestaoPonto,
+  SugestaoPonto,
+  TipoSugestaoPonto,
+} from "@/types";
 
 export interface AdminVerificado {
   id: number;
@@ -18,6 +23,7 @@ export interface ResumoAdminCompleto {
   total_admins: number;
   total_bloqueados: number;
   total_pendentes: number;
+  total_sugestoes_pendentes?: number;
 }
 
 export interface UsuarioAdminDetalhado {
@@ -56,7 +62,7 @@ export interface LogAuditoria {
   admin_nome: string | null;
   admin_email: string | null;
   acao: string;
-  alvo_tipo: "usuario" | "ponto" | "categoria" | "avaliacao";
+  alvo_tipo: "usuario" | "ponto" | "categoria" | "avaliacao" | "sugestao";
   alvo_id: number | null;
   detalhes: string | null;
   ip: string | null;
@@ -84,6 +90,9 @@ export const ACOES_AUDITORIA_LABELS: Record<string, string> = {
   EDITAR_CATEGORIA: "Editar Categoria",
   EXCLUIR_CATEGORIA: "Excluir Categoria",
   EXCLUIR_AVALIACAO: "Excluir Avaliação",
+  APROVAR_SUGESTAO: "Aprovar Sugestão",
+  REJEITAR_SUGESTAO: "Rejeitar Sugestão",
+  EXCLUIR_SUGESTAO: "Excluir Sugestão",
 };
 
 export function verificarSessaoAdmin() {
@@ -248,4 +257,44 @@ export function listarAuditoriaAdmin(filtros: {
     `/admin/auditoria?${qs.toString()}`,
     { cache: "no-store" },
   );
+}
+
+export function listarSugestoesAdmin(filtros: {
+  busca?: string;
+  status?: StatusSugestaoPonto | "todas";
+  tipo?: TipoSugestaoPonto | "todos";
+  pagina?: number;
+  limite?: number;
+}) {
+  const qs = new URLSearchParams();
+  if (filtros.busca) qs.set("busca", filtros.busca);
+  if (filtros.status && filtros.status !== "todas") {
+    qs.set("status", filtros.status);
+  }
+  if (filtros.tipo && filtros.tipo !== "todos") {
+    qs.set("tipo", filtros.tipo);
+  }
+  qs.set("pagina", String(filtros.pagina || 1));
+  qs.set("limite", String(filtros.limite || 10));
+
+  return apiRequest<RespostaPaginada<SugestaoPonto>>(
+    `/admin/sugestoes?${qs.toString()}`,
+    { cache: "no-store" },
+  );
+}
+
+export function atualizarStatusSugestaoAdmin(
+  id: number,
+  body: { status: StatusSugestaoPonto; observacao_admin?: string | null },
+) {
+  return apiRequest<{ mensagem: string }>(`/admin/sugestoes/${id}`, {
+    method: "PATCH",
+    body,
+  });
+}
+
+export function excluirSugestaoAdmin(id: number) {
+  return apiRequest<{ mensagem: string }>(`/admin/sugestoes/${id}`, {
+    method: "DELETE",
+  });
 }

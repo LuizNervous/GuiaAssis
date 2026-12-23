@@ -7,8 +7,16 @@ import {
   ApiError,
   buscarPontoPorId,
   listarAvaliacoesDoPonto,
+  listarPontos,
 } from "@/lib/api";
 import { urlImagemPonto } from "@/lib/imagens";
+import {
+  extrairFaixasHorario,
+  normalizarSiteOuInstagram,
+  selecionarLocaisRelacionados,
+  textoOpcionalLimpo,
+  type PontoRelacionado,
+} from "@/lib/pontoUtils";
 import type { AvaliacaoPonto, Ponto } from "@/types";
 
 const SITE_URL = (
@@ -39,6 +47,16 @@ function montarJsonLdPonto(ponto: Ponto) {
   const totalAvaliacoes = Number(ponto.total_avaliacoes) || 0;
   const mediaNota = Number(ponto.media_nota) || 0;
   const urlPonto = `${SITE_URL}/servicos/${ponto.id}`;
+  const telefoneJsonLd =
+    textoOpcionalLimpo(ponto.telefone) ?? textoOpcionalLimpo(ponto.whatsapp);
+  const faixasHorario = extrairFaixasHorario(ponto.horario_funcionamento);
+  const siteInfo = normalizarSiteOuInstagram(ponto.site_ou_instagram);
+  const bairroLimpo = textoOpcionalLimpo(ponto.bairro);
+  const streetAddressComBairro =
+    bairroLimpo &&
+    !ponto.endereco.toLowerCase().includes(bairroLimpo.toLowerCase())
+      ? `${ponto.endereco} — ${bairroLimpo}`
+      : ponto.endereco;
 
   const entidadeLocal: Record<string, unknown> = {
     "@type": ehTurismo ? "TouristAttraction" : "LocalBusiness",
@@ -46,9 +64,17 @@ function montarJsonLdPonto(ponto: Ponto) {
     url: urlPonto,
     image: urlAbsolutaImagem(ponto.imagem),
     ...(ponto.descricao ? { description: ponto.descricao } : {}),
+    ...(telefoneJsonLd ? { telephone: telefoneJsonLd } : {}),
+    ...(faixasHorario.length > 0
+      ? {
+          openingHours:
+            faixasHorario.length === 1 ? faixasHorario[0] : faixasHorario,
+        }
+      : {}),
+    ...(siteInfo ? { sameAs: siteInfo.href } : {}),
     address: {
       "@type": "PostalAddress",
-      streetAddress: ponto.endereco,
+      streetAddress: streetAddressComBairro,
       addressLocality: "Assis Chateaubriand",
       addressRegion: "PR",
       addressCountry: "BR",
@@ -112,11 +138,17 @@ export async function generateMetadata({
 
   try {
     const ponto = await buscarPontoPorId(id, 300);
+    const contextoLocal = [
+      ponto.subcategoria || ponto.categoria_nome,
+      ponto.bairro,
+    ]
+      .filter(Boolean)
+      .join(" · ");
     return {
       title: ponto.nome,
       description:
         ponto.descricao ||
-        `${ponto.nome} (${ponto.categoria_nome}) em Assis Chateaubriand — veja endereço, rotas e avaliações no Guia Assis.`,
+        `${ponto.nome}${contextoLocal ? ` (${contextoLocal})` : ""} em Assis Chateaubriand — veja endereço, contato, horários, rotas e avaliações no Guia Assis.`,
       alternates: {
         canonical: `/servicos/${id}`,
       },
@@ -154,6 +186,7 @@ async function DetalhesPontoCarregado({
 
   let ponto: Ponto;
   let avaliacoes: AvaliacaoPonto[] = [];
+  let locaisRelacionados: PontoRelacionado[] = [];
 
   try {
     ponto = await buscarPontoPorId(id, 120);
@@ -181,10 +214,21 @@ async function DetalhesPontoCarregado({
     );
   }
 
-  try {
-    avaliacoes = await listarAvaliacoesDoPonto(id);
-  } catch {
-    avaliacoes = [];
+  const [resAvaliacoes, resPontos] = await Promise.allSettled([
+    listarAvaliacoesDoPonto(id),
+    listarPontos(300),
+  ]);
+
+  if (resAvaliacoes.status === "fulfilled") {
+    avaliacoes = resAvaliacoes.value;
+  }
+
+  if (resPontos.status === "fulfilled" && Array.isArray(resPontos.value)) {
+    locaisRelacionados = selecionarLocaisRelacionados(
+      ponto,
+      resPontos.value,
+      4,
+    );
   }
 
   const jsonLd = montarJsonLdPonto(ponto);
@@ -200,6 +244,7 @@ async function DetalhesPontoCarregado({
       <AvaliacaoPontoClient
         pontoInicial={ponto}
         avaliacoesIniciais={avaliacoes}
+        locaisRelacionados={locaisRelacionados}
       />
     </>
   );

@@ -55,6 +55,22 @@ export function Footer() {
               </li>
               <li>
                 <Link
+                  href="/cidade"
+                  className="transition-colors hover:text-accent"
+                >
+                  Conheça Assis
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/utilidade-publica"
+                  className="transition-colors hover:text-accent"
+                >
+                  Utilidade pública
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/historia"
                   className="transition-colors hover:text-accent"
                 >

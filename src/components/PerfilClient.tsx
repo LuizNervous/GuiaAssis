@@ -15,6 +15,7 @@ import {
   listarPontos,
 } from "@/lib/api";
 import { urlFotoUsuario, urlImagemPonto } from "@/lib/imagens";
+import { montarUrlLogin } from "@/lib/redirecionamento";
 import {
   TAGS_AVALIACAO,
   type AvaliacaoUsuario,
@@ -85,7 +86,9 @@ export function PerfilClient() {
 
   useEffect(() => {
     if (!carregando && !usuario) {
-      router.replace("/login");
+      router.replace(
+        montarUrlLogin(`${window.location.pathname}${window.location.search}`),
+      );
     }
   }, [carregando, router, usuario]);
 
@@ -123,7 +126,13 @@ export function PerfilClient() {
           resFav.reason.status === 401
         ) {
           await sair({ silencioso: true });
-          if (ativo) router.replace("/login");
+          if (ativo) {
+            router.replace(
+              montarUrlLogin(
+                `${window.location.pathname}${window.location.search}`,
+              ),
+            );
+          }
           return;
         }
 

@@ -11,6 +11,58 @@ export interface Ponto {
   media_nota: number | string;
   total_avaliacoes: number;
   tags?: string | null;
+  telefone?: string | null;
+  whatsapp?: string | null;
+  horario_funcionamento?: string | null;
+  site_ou_instagram?: string | null;
+  bairro?: string | null;
+  subcategoria?: string | null;
+}
+
+export type TipoSugestaoPonto = "novo_local" | "correcao";
+
+export type StatusSugestaoPonto = "pendente" | "aprovada" | "rejeitada";
+
+export interface SugestaoPonto {
+  id: number;
+  tipo: TipoSugestaoPonto;
+  status: StatusSugestaoPonto;
+  id_ponto: number | null;
+  ponto_nome_atual?: string | null;
+  nome: string;
+  categoria_sugerida: string | null;
+  subcategoria: string | null;
+  bairro: string | null;
+  endereco: string | null;
+  descricao: string | null;
+  telefone: string | null;
+  whatsapp: string | null;
+  horario_funcionamento: string | null;
+  site_ou_instagram: string | null;
+  mensagem: string | null;
+  nome_contato: string | null;
+  email_contato: string | null;
+  observacao_admin?: string | null;
+  criado_em: string;
+  atualizado_em?: string | null;
+}
+
+export interface PayloadSugestaoPonto {
+  tipo: TipoSugestaoPonto;
+  id_ponto?: number | null;
+  nome: string;
+  categoria_sugerida?: string | null;
+  subcategoria?: string | null;
+  bairro?: string | null;
+  endereco?: string | null;
+  descricao?: string | null;
+  telefone?: string | null;
+  whatsapp?: string | null;
+  horario_funcionamento?: string | null;
+  site_ou_instagram?: string | null;
+  mensagem?: string | null;
+  nome_contato?: string | null;
+  email_contato?: string | null;
 }
 
 export interface AvaliacaoPonto {
@@ -72,7 +124,7 @@ export interface RegistroAuditoria {
   admin_id: number;
   admin_nome: string;
   acao: string;
-  alvo_tipo: "usuario" | "ponto" | "categoria" | "avaliacao";
+  alvo_tipo: "usuario" | "ponto" | "categoria" | "avaliacao" | "sugestao";
   alvo_id: number | null;
   detalhes: string | null;
   criado_em: string;

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { sanitizarDestinoPosLogin } from "@/lib/redirecionamento";
+import {
+  montarUrlLogin,
+  sanitizarDestinoPosLogin,
+} from "@/lib/redirecionamento";
 
 describe("sanitizarDestinoPosLogin", () => {
   it("retorna o destino padrão quando next é vazio ou indefinido", () => {
@@ -29,5 +32,20 @@ describe("sanitizarDestinoPosLogin", () => {
   it("evita loop redirecionando de volta para /login", () => {
     expect(sanitizarDestinoPosLogin("/login")).toBe("/servicos");
     expect(sanitizarDestinoPosLogin("/login?next=/admin")).toBe("/servicos");
+  });
+});
+
+describe("montarUrlLogin", () => {
+  it("preserva rotas internas com query string em ?next=", () => {
+    expect(montarUrlLogin("/perfil?aba=favoritos")).toBe(
+      "/login?next=%2Fperfil%3Faba%3Dfavoritos",
+    );
+    expect(montarUrlLogin("/admin")).toBe("/login?next=%2Fadmin");
+  });
+
+  it("retorna /login simples para destinos vazios, inválidos ou /login", () => {
+    expect(montarUrlLogin(null)).toBe("/login");
+    expect(montarUrlLogin("/login")).toBe("/login");
+    expect(montarUrlLogin("https://evil.com")).toBe("/login");
   });
 });

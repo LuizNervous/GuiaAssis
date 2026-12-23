@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/contexts/ToastContext";
 import {
   criarPontoAdmin,
@@ -12,7 +12,12 @@ import {
 } from "@/lib/adminApi";
 import { ApiError } from "@/lib/api";
 import { urlImagemPonto } from "@/lib/imagens";
+import {
+  BAIRROS_ASSIS_SUGERIDOS,
+  sugerirSubcategoriasParaCategoria,
+} from "@/lib/pontoUtils";
 import type { Categoria, Ponto } from "@/types";
+import { ImportadorLotePontos } from "./ImportadorLotePontos";
 
 const MapaSeletorDinamico = dynamic(
   () =>
@@ -22,13 +27,43 @@ const MapaSeletorDinamico = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="skeleton-shimmer h-56 w-full rounded-xl border border-line" />
+      <div className="skeleton-shimmer h-72 w-full rounded-xl border border-line sm:h-80 lg:h-[380px]" />
     ),
   },
 );
 
 const IMG_MAX_BYTES = 5 * 1024 * 1024;
 const IMG_TIPOS = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+const EXTENSAO_POR_MIME: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+
+function formatarTamanhoArquivo(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function garantirNomeArquivoImagem(arq: File): File {
+  const nomeAtual = arq.name?.trim();
+  if (nomeAtual && nomeAtual.toLowerCase() !== "image.png") {
+    return arq;
+  }
+  const ext = EXTENSAO_POR_MIME[arq.type] || "png";
+  const agora = new Date();
+  const carimbo = [
+    String(agora.getHours()).padStart(2, "0"),
+    String(agora.getMinutes()).padStart(2, "0"),
+    String(agora.getSeconds()).padStart(2, "0"),
+  ].join("");
+  return new File([arq], `imagem-colada-${carimbo}.${ext}`, {
+    type: arq.type,
+    lastModified: Date.now(),
+  });
+}
 
 function normalizar(texto: string): string {
   return texto
@@ -65,6 +100,7 @@ interface AbaPontosAdminProps {
   pontos: Ponto[];
   categorias: Categoria[];
   filtroCategoriaInicial?: string;
+  solicitacaoEdicao?: { id: number; seq: number } | null;
   aoAtualizarDados: () => Promise<void>;
 }
 
@@ -72,6 +108,7 @@ export function AbaPontosAdmin({
   pontos,
   categorias,
   filtroCategoriaInicial = "",
+  solicitacaoEdicao = null,
   aoAtualizarDados,
 }: AbaPontosAdminProps) {
   const { mostrarAlerta } = useToast();
@@ -81,6 +118,7 @@ export function AbaPontosAdmin({
     filtroCategoriaInicial,
   );
   const [mostrarForm, setMostrarForm] = useState(false);
+  const [mostrarImportador, setMostrarImportador] = useState(false);
   const [editando, setEditando] = useState<Ponto | null>(null);
 
   // Campos do formulário
@@ -88,15 +126,28 @@ export function AbaPontosAdmin({
   const [endereco, setEndereco] = useState("");
   const [idCategoria, setIdCategoria] = useState("");
   const [descricao, setDescricao] = useState("");
+  const [telefone, setTelefone] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [horarioFuncionamento, setHorarioFuncionamento] = useState("");
+  const [siteOuInstagram, setSiteOuInstagram] = useState("");
+  const [bairro, setBairro] = useState("");
+  const [subcategoria, setSubcategoria] = useState("");
   const [latitude, setLatitude] = useState("");
   const [longitude, setLongitude] = useState("");
   const [linkMapsHelper, setLinkMapsHelper] = useState("");
   const [arquivoImagem, setArquivoImagem] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [arrastandoImagem, setArrastandoImagem] = useState(false);
+  const [imagemAmpliada, setImagemAmpliada] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [excluindoId, setExcluindoId] = useState<number | null>(null);
 
   const inputArquivoRef = useRef<HTMLInputElement | null>(null);
+  const previewUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    previewUrlRef.current = previewUrl;
+  }, [previewUrl]);
 
   const [filtroInicialAnterior, setFiltroInicialAnterior] = useState(
     filtroCategoriaInicial,
@@ -104,6 +155,33 @@ export function AbaPontosAdmin({
   if (filtroCategoriaInicial !== filtroInicialAnterior) {
     setFiltroInicialAnterior(filtroCategoriaInicial);
     setFiltroCategoria(filtroCategoriaInicial);
+  }
+
+  const [ultimaSeqEdicao, setUltimaSeqEdicao] = useState<number>(0);
+  if (solicitacaoEdicao && solicitacaoEdicao.seq !== ultimaSeqEdicao) {
+    const alvo = pontos.find(
+      (p) => Number(p.id) === Number(solicitacaoEdicao.id),
+    );
+    setUltimaSeqEdicao(solicitacaoEdicao.seq);
+    if (alvo) {
+      setEditando(alvo);
+      setNome(alvo.nome);
+      setEndereco(alvo.endereco);
+      setIdCategoria(String(alvo.id_categoria));
+      setDescricao(alvo.descricao || "");
+      setTelefone(alvo.telefone || "");
+      setWhatsapp(alvo.whatsapp || "");
+      setHorarioFuncionamento(alvo.horario_funcionamento || "");
+      setSiteOuInstagram(alvo.site_ou_instagram || "");
+      setBairro(alvo.bairro || "");
+      setSubcategoria(alvo.subcategoria || "");
+      setLatitude(String(alvo.latitude));
+      setLongitude(String(alvo.longitude));
+      setLinkMapsHelper("");
+      setArquivoImagem(null);
+      setPreviewUrl(urlImagemPonto(alvo.imagem));
+      setMostrarForm(true);
+    }
   }
 
   useEffect(() => {
@@ -122,10 +200,21 @@ export function AbaPontosAdmin({
       }
       if (!termo) return true;
       return normalizar(
-        `${p.nome} ${p.endereco} ${p.categoria_nome} ${p.descricao || ""}`,
+        `${p.nome} ${p.endereco} ${p.bairro || ""} ${p.subcategoria || ""} ${p.categoria_nome} ${p.telefone || ""} ${p.whatsapp || ""} ${p.descricao || ""}`,
       ).includes(termo);
     });
   }, [busca, filtroCategoria, pontos]);
+
+  const nomeCategoriaSelecionada = useMemo(
+    () =>
+      categorias.find((c) => String(c.id) === idCategoria)?.nome ?? "",
+    [categorias, idCategoria],
+  );
+
+  const sugestoesSubcategoria = useMemo(
+    () => sugerirSubcategoriasParaCategoria(nomeCategoriaSelecionada),
+    [nomeCategoriaSelecionada],
+  );
 
   function abrirNovoPonto() {
     setEditando(null);
@@ -133,6 +222,12 @@ export function AbaPontosAdmin({
     setEndereco("");
     setIdCategoria(categorias[0] ? String(categorias[0].id) : "");
     setDescricao("");
+    setTelefone("");
+    setWhatsapp("");
+    setHorarioFuncionamento("");
+    setSiteOuInstagram("");
+    setBairro("");
+    setSubcategoria("");
     setLatitude("-24.418300");
     setLongitude("-53.521000");
     setLinkMapsHelper("");
@@ -141,12 +236,18 @@ export function AbaPontosAdmin({
     setMostrarForm(true);
   }
 
-  function abrirEdicao(ponto: Ponto) {
+  const abrirEdicao = useCallback((ponto: Ponto) => {
     setEditando(ponto);
     setNome(ponto.nome);
     setEndereco(ponto.endereco);
     setIdCategoria(String(ponto.id_categoria));
     setDescricao(ponto.descricao || "");
+    setTelefone(ponto.telefone || "");
+    setWhatsapp(ponto.whatsapp || "");
+    setHorarioFuncionamento(ponto.horario_funcionamento || "");
+    setSiteOuInstagram(ponto.site_ou_instagram || "");
+    setBairro(ponto.bairro || "");
+    setSubcategoria(ponto.subcategoria || "");
     setLatitude(String(ponto.latitude));
     setLongitude(String(ponto.longitude));
     setLinkMapsHelper("");
@@ -154,34 +255,186 @@ export function AbaPontosAdmin({
     setPreviewUrl(urlImagemPonto(ponto.imagem));
     setMostrarForm(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }
+  }, []);
+
+  useEffect(() => {
+    if (solicitacaoEdicao?.seq) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [solicitacaoEdicao?.seq]);
 
   function fecharFormulario() {
     setMostrarForm(false);
     setEditando(null);
     setArquivoImagem(null);
     setPreviewUrl(null);
+    setArrastandoImagem(false);
+    setImagemAmpliada(false);
   }
+
+  const processarArquivoImagem = useCallback(
+    (
+      arq: File,
+      origem: "arquivo" | "colar" | "arrastar" = "arquivo",
+    ): boolean => {
+      if (!IMG_TIPOS.has(arq.type)) {
+        mostrarAlerta("Envie uma imagem JPEG, PNG ou WebP.", "erro");
+        return false;
+      }
+      if (arq.size > IMG_MAX_BYTES) {
+        mostrarAlerta("A imagem é grande demais (máximo 5 MB).", "erro");
+        return false;
+      }
+
+      const arquivoFinal =
+        origem === "colar" ? garantirNomeArquivoImagem(arq) : arq;
+
+      if (previewUrlRef.current?.startsWith("blob:")) {
+        URL.revokeObjectURL(previewUrlRef.current);
+      }
+
+      setArquivoImagem(arquivoFinal);
+      setPreviewUrl(URL.createObjectURL(arquivoFinal));
+
+      if (origem === "colar") {
+        mostrarAlerta(
+          "Imagem colada da área de transferência!",
+          "sucesso",
+          2500,
+        );
+      } else if (origem === "arrastar") {
+        mostrarAlerta("Imagem carregada com sucesso!", "sucesso", 2200);
+      }
+      return true;
+    },
+    [mostrarAlerta],
+  );
 
   function aoEscolherImagem(e: React.ChangeEvent<HTMLInputElement>) {
     const arq = e.target.files?.[0];
     if (!arq) return;
-    if (!IMG_TIPOS.has(arq.type)) {
-      mostrarAlerta("Envie uma imagem JPEG, PNG ou WebP.", "erro");
+    const ok = processarArquivoImagem(arq, "arquivo");
+    if (!ok) {
       e.target.value = "";
-      return;
     }
-    if (arq.size > IMG_MAX_BYTES) {
-      mostrarAlerta("A imagem é grande demais (máximo 5 MB).", "erro");
-      e.target.value = "";
-      return;
-    }
-    if (previewUrl && previewUrl.startsWith("blob:")) {
+  }
+
+  function limparNovaImagem() {
+    if (previewUrl?.startsWith("blob:")) {
       URL.revokeObjectURL(previewUrl);
     }
-    setArquivoImagem(arq);
-    setPreviewUrl(URL.createObjectURL(arq));
+    setArquivoImagem(null);
+    setPreviewUrl(editando ? urlImagemPonto(editando.imagem) : null);
+    if (inputArquivoRef.current) {
+      inputArquivoRef.current.value = "";
+    }
   }
+
+  async function colarImagemBotao() {
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.clipboard ||
+      typeof navigator.clipboard.read !== "function"
+    ) {
+      mostrarAlerta(
+        "Use o atalho Ctrl + V no teclado para colar a imagem copiada.",
+        "info",
+        3200,
+      );
+      return;
+    }
+
+    try {
+      const itens = await navigator.clipboard.read();
+      for (const item of itens) {
+        const tipoSuportado = item.types.find((t) => IMG_TIPOS.has(t));
+        if (tipoSuportado) {
+          const blob = await item.getType(tipoSuportado);
+          const ext = EXTENSAO_POR_MIME[tipoSuportado] || "png";
+          const arq = new File([blob], `image.${ext}`, {
+            type: tipoSuportado,
+          });
+          processarArquivoImagem(arq, "colar");
+          return;
+        }
+        const tipoImagemOutro = item.types.find((t) => t.startsWith("image/"));
+        if (tipoImagemOutro) {
+          mostrarAlerta("Envie uma imagem JPEG, PNG ou WebP.", "erro");
+          return;
+        }
+      }
+      mostrarAlerta(
+        "Nenhuma imagem encontrada na área de transferência. Copie uma imagem e pressione Ctrl + V.",
+        "info",
+        3200,
+      );
+    } catch {
+      mostrarAlerta(
+        "Permissão bloqueada pelo navegador. Pressione Ctrl + V diretamente na página para colar.",
+        "info",
+        3500,
+      );
+    }
+  }
+
+  // Permite colar imagens com Ctrl + V em qualquer lugar enquanto o formulário estiver aberto
+  useEffect(() => {
+    if (!mostrarForm) return;
+
+    function aoColarNaPagina(evento: ClipboardEvent) {
+      const clipboardData = evento.clipboardData;
+      if (!clipboardData) return;
+
+      let arquivoEncontrado: File | null = null;
+      const itens = Array.from(clipboardData.items || []);
+      for (const item of itens) {
+        if (item.kind === "file" && item.type.startsWith("image/")) {
+          const arq = item.getAsFile();
+          if (arq) {
+            arquivoEncontrado = arq;
+            break;
+          }
+        }
+      }
+
+      if (!arquivoEncontrado && clipboardData.files?.length) {
+        const arqLista = Array.from(clipboardData.files).find((f) =>
+          f.type.startsWith("image/"),
+        );
+        if (arqLista) arquivoEncontrado = arqLista;
+      }
+
+      if (!arquivoEncontrado) return;
+
+      const ativo = document.activeElement;
+      const emCampoTexto =
+        ativo instanceof HTMLInputElement ||
+        ativo instanceof HTMLTextAreaElement ||
+        (ativo instanceof HTMLElement && ativo.isContentEditable);
+      const temTextoPlano = Boolean(
+        clipboardData.getData("text/plain")?.trim(),
+      );
+
+      // Se o admin está colando texto em um input/textarea, não interfere
+      if (emCampoTexto && temTextoPlano) return;
+
+      evento.preventDefault();
+      processarArquivoImagem(arquivoEncontrado, "colar");
+    }
+
+    window.addEventListener("paste", aoColarNaPagina);
+    return () => window.removeEventListener("paste", aoColarNaPagina);
+  }, [mostrarForm, processarArquivoImagem]);
+
+  // Fecha o lightbox com a tecla Escape
+  useEffect(() => {
+    if (!imagemAmpliada) return;
+    function aoPressionarTecla(e: KeyboardEvent) {
+      if (e.key === "Escape") setImagemAmpliada(false);
+    }
+    window.addEventListener("keydown", aoPressionarTecla);
+    return () => window.removeEventListener("keydown", aoPressionarTecla);
+  }, [imagemAmpliada]);
 
   function aplicarColarMaps() {
     const extraido = extrairCoordenadasDeTexto(linkMapsHelper);
@@ -240,6 +493,12 @@ export function AbaPontosAdmin({
     formData.append("id_categoria", idCategoria);
     formData.append("latitude", String(latNum));
     formData.append("longitude", String(lngNum));
+    formData.append("telefone", telefone.trim());
+    formData.append("whatsapp", whatsapp.trim());
+    formData.append("horario_funcionamento", horarioFuncionamento.trim());
+    formData.append("site_ou_instagram", siteOuInstagram.trim());
+    formData.append("bairro", bairro.trim());
+    formData.append("subcategoria", subcategoria.trim());
     if (arquivoImagem) {
       formData.append("imagem", arquivoImagem);
     }
@@ -314,14 +573,45 @@ export function AbaPontosAdmin({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={mostrarForm ? fecharFormulario : abrirNovoPonto}
-          className="btn-moderno inline-flex min-h-[42px] items-center justify-center rounded-xl bg-accent px-5 py-2.5 text-xs font-semibold text-accent-contrast hover:bg-accent-hover"
-        >
-          {mostrarForm ? "Fechar formulário" : "+ Novo ponto"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setMostrarForm(false);
+              setMostrarImportador((v) => !v);
+            }}
+            className="btn-sutil inline-flex min-h-[42px] items-center justify-center rounded-xl border border-line bg-surface px-4 py-2.5 text-xs font-semibold text-ink hover:border-accent hover:text-accent"
+          >
+            {mostrarImportador
+              ? "Fechar importador"
+              : "Importar em lote (JSON/CSV)"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMostrarImportador(false);
+              if (mostrarForm) {
+                fecharFormulario();
+              } else {
+                abrirNovoPonto();
+              }
+            }}
+            className="btn-moderno inline-flex min-h-[42px] items-center justify-center rounded-xl bg-accent px-5 py-2.5 text-xs font-semibold text-accent-contrast hover:bg-accent-hover"
+          >
+            {mostrarForm ? "Fechar formulário" : "+ Novo ponto"}
+          </button>
+        </div>
       </div>
+
+      {/* Importador em lote (JSON / CSV) */}
+      {mostrarImportador && (
+        <ImportadorLotePontos
+          pontosExistentes={pontos}
+          categoriasExistentes={categorias}
+          aoConcluirImportacao={aoAtualizarDados}
+          aoFechar={() => setMostrarImportador(false)}
+        />
+      )}
 
       {/* Formulário de Criação / Edição */}
       {mostrarForm && (
@@ -406,11 +696,144 @@ export function AbaPontosAdmin({
                   maxLength={1000}
                   value={descricao}
                   onChange={(e) => setDescricao(e.target.value)}
-                  placeholder="Informações úteis sobre o local, horários ou diferenciais..."
+                  placeholder="Informações úteis sobre o local, diferenciais ou serviços oferecidos..."
                   className="w-full rounded-xl border border-line bg-page px-3.5 py-2.5 text-base text-ink focus:border-accent focus:outline-none sm:text-sm"
                 />
               </div>
             </div>
+
+            {/* Novos campos opcionais da Fase 3: Contato, Horário, Bairro e Subcategoria */}
+            <fieldset className="space-y-4 rounded-2xl border border-line bg-page p-4">
+              <legend className="px-1.5 text-xs font-bold text-ink">
+                Contato, Horário e Classificação (opcionais)
+              </legend>
+              <p className="text-[11px] text-ink-muted">
+                Todos os campos abaixo são opcionais — deixe em branco para
+                salvar como vazio (null).
+              </p>
+
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="ponto-bairro"
+                    className="mb-1 block text-xs font-semibold text-ink"
+                  >
+                    Bairro ou Distrito
+                  </label>
+                  <input
+                    id="ponto-bairro"
+                    type="text"
+                    list="lista-bairros-assis-admin"
+                    maxLength={80}
+                    value={bairro}
+                    onChange={(e) => setBairro(e.target.value)}
+                    placeholder="Ex.: Centro, Jardim Progresso, Bragantina"
+                    className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-base text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none sm:text-sm"
+                  />
+                  <datalist id="lista-bairros-assis-admin">
+                    {BAIRROS_ASSIS_SUGERIDOS.map((b) => (
+                      <option key={b} value={b} />
+                    ))}
+                  </datalist>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="ponto-subcategoria"
+                    className="mb-1 block text-xs font-semibold text-ink"
+                  >
+                    Subcategoria
+                  </label>
+                  <input
+                    id="ponto-subcategoria"
+                    type="text"
+                    list="lista-subcategorias-admin"
+                    maxLength={80}
+                    value={subcategoria}
+                    onChange={(e) => setSubcategoria(e.target.value)}
+                    placeholder="Ex.: Pizzaria, Católica, Colégio Estadual"
+                    className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-base text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none sm:text-sm"
+                  />
+                  <datalist id="lista-subcategorias-admin">
+                    {sugestoesSubcategoria.map((sub) => (
+                      <option key={sub} value={sub} />
+                    ))}
+                  </datalist>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="ponto-telefone"
+                    className="mb-1 block text-xs font-semibold text-ink"
+                  >
+                    Telefone
+                  </label>
+                  <input
+                    id="ponto-telefone"
+                    type="tel"
+                    maxLength={30}
+                    value={telefone}
+                    onChange={(e) => setTelefone(e.target.value)}
+                    placeholder="(44) 3528-0000"
+                    className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-base text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none sm:text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="ponto-whatsapp"
+                    className="mb-1 block text-xs font-semibold text-ink"
+                  >
+                    WhatsApp
+                  </label>
+                  <input
+                    id="ponto-whatsapp"
+                    type="tel"
+                    maxLength={30}
+                    value={whatsapp}
+                    onChange={(e) => setWhatsapp(e.target.value)}
+                    placeholder="(44) 99999-0000"
+                    className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-base text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none sm:text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="ponto-horario"
+                    className="mb-1 block text-xs font-semibold text-ink"
+                  >
+                    Horário de funcionamento
+                  </label>
+                  <input
+                    id="ponto-horario"
+                    type="text"
+                    maxLength={255}
+                    value={horarioFuncionamento}
+                    onChange={(e) => setHorarioFuncionamento(e.target.value)}
+                    placeholder="Seg a Sex: 08:00–18:00 | Sáb: 08:00–12:00"
+                    className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-base text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none sm:text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="ponto-site-instagram"
+                    className="mb-1 block text-xs font-semibold text-ink"
+                  >
+                    Site ou Instagram
+                  </label>
+                  <input
+                    id="ponto-site-instagram"
+                    type="text"
+                    maxLength={255}
+                    value={siteOuInstagram}
+                    onChange={(e) => setSiteOuInstagram(e.target.value)}
+                    placeholder="@perfil ou https://site.com.br"
+                    className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-base text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none sm:text-sm"
+                  />
+                </div>
+              </div>
+            </fieldset>
 
             {/* Coordenadas + Colar Google Maps + Mini-Mapa */}
             <div className="space-y-3 rounded-2xl border border-line bg-page p-4">
@@ -488,50 +911,216 @@ export function AbaPontosAdmin({
               />
             </div>
 
-            {/* Imagem com preview */}
-            <div className="flex flex-col gap-4 rounded-2xl border border-line bg-page p-4 sm:flex-row sm:items-center">
-              <div className="relative h-28 w-44 shrink-0 overflow-hidden rounded-xl border border-line bg-subtle">
-                {previewUrl ? (
-                  <Image
-                    src={previewUrl}
-                    alt="Prévia da foto do ponto"
-                    fill
-                    unoptimized={previewUrl.startsWith("blob:")}
-                    sizes="176px"
-                    className="object-cover"
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center text-xs text-ink-muted">
-                    Sem imagem
-                  </div>
-                )}
-              </div>
+            {/* Imagem com preview ampliado, drag-and-drop e suporte a Ctrl + V */}
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (!arrastandoImagem) setArrastandoImagem(true);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                  setArrastandoImagem(false);
+                }
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                setArrastandoImagem(false);
+                const arq = e.dataTransfer.files?.[0];
+                if (arq) processarArquivoImagem(arq, "arrastar");
+              }}
+              className={`rounded-2xl border-2 border-dashed p-4 transition-colors sm:p-5 ${
+                arrastandoImagem
+                  ? "border-accent bg-accent-soft/40"
+                  : "border-line bg-page"
+              }`}
+            >
+              <div className="flex flex-col gap-5 lg:flex-row lg:items-center">
+                {/* Preview grande 16:10 */}
+                <div className="group relative aspect-[16/10] w-full shrink-0 overflow-hidden rounded-xl border border-line bg-subtle lg:w-[420px] xl:w-[460px]">
+                  {previewUrl ? (
+                    <>
+                      <Image
+                        src={previewUrl}
+                        alt="Prévia da foto do ponto"
+                        fill
+                        unoptimized={previewUrl.startsWith("blob:")}
+                        sizes="(max-width: 1024px) 100vw, 460px"
+                        className="object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                      />
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/60 via-black/20 to-transparent" />
+                      <div className="absolute right-2.5 bottom-2.5 left-2.5 flex items-center justify-between gap-2">
+                        {arquivoImagem ? (
+                          <span className="max-w-[68%] truncate rounded-lg bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
+                            {arquivoImagem.name} ·{" "}
+                            {formatarTamanhoArquivo(arquivoImagem.size)}
+                          </span>
+                        ) : (
+                          <span className="rounded-lg bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
+                            Foto atual do ponto
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setImagemAmpliada(true)}
+                          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg bg-black/75 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-sm transition-colors hover:bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        >
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            className="h-3.5 w-3.5"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M15 3h6v6" />
+                            <path d="M9 21H3v-6" />
+                            <path d="m21 3-7 7" />
+                            <path d="m3 21 7-7" />
+                          </svg>
+                          Ampliar
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => inputArquivoRef.current?.click()}
+                      className="flex h-full w-full flex-col items-center justify-center gap-2.5 p-6 text-center text-ink-muted transition-colors hover:bg-surface/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+                    >
+                      <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-line bg-surface text-accent shadow-sm">
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 24 24"
+                          className="h-6 w-6"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <rect
+                            width="18"
+                            height="18"
+                            x="3"
+                            y="3"
+                            rx="2"
+                            ry="2"
+                          />
+                          <circle cx="9" cy="9" r="2" />
+                          <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+                        </svg>
+                      </span>
+                      <div className="space-y-1">
+                        <p className="text-sm font-semibold text-ink">
+                          Clique para escolher ou solte uma imagem aqui
+                        </p>
+                        <p className="text-xs text-ink-muted">
+                          Ou pressione{" "}
+                          <kbd className="rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ink">
+                            Ctrl
+                          </kbd>{" "}
+                          +{" "}
+                          <kbd className="rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ink">
+                            V
+                          </kbd>{" "}
+                          em qualquer lugar do formulário
+                        </p>
+                      </div>
+                    </button>
+                  )}
+                </div>
 
-              <div className="space-y-2">
-                <p className="text-xs font-bold text-ink">
-                  Foto do ponto {editando ? "(opcional ao editar)" : "*"}
-                </p>
-                <p className="text-[11px] text-ink-muted">
-                  JPEG, PNG ou WebP (máx. 5 MB). O servidor otimiza e remove
-                  metadados automaticamente com Sharp antes de enviar ao
-                  ImageKit.
-                </p>
-                <input
-                  ref={inputArquivoRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={aoEscolherImagem}
-                  className="hidden"
-                />
-                <button
-                  type="button"
-                  onClick={() => inputArquivoRef.current?.click()}
-                  className="btn-sutil rounded-xl border border-line bg-surface px-4 py-2 text-xs font-semibold text-ink hover:border-accent hover:text-accent"
-                >
-                  {arquivoImagem
-                    ? `Arquivo: ${arquivoImagem.name}`
-                    : "Selecionar imagem"}
-                </button>
+                {/* Controles e instruções */}
+                <div className="flex-1 space-y-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-bold text-ink">
+                        Foto do ponto {editando ? "(opcional ao editar)" : "*"}
+                      </p>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent">
+                        Aceita Ctrl + V
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                      Copie uma imagem (print ou navegador) e cole com{" "}
+                      <kbd className="rounded border border-line bg-surface px-1 py-0.5 font-mono text-[10px] font-semibold text-ink">
+                        Ctrl
+                      </kbd>{" "}
+                      +{" "}
+                      <kbd className="rounded border border-line bg-surface px-1 py-0.5 font-mono text-[10px] font-semibold text-ink">
+                        V
+                      </kbd>
+                      , arraste o arquivo ou selecione do dispositivo. Formatos
+                      JPEG, PNG ou WebP (máx. 5 MB), otimizados automaticamente
+                      pelo servidor.
+                    </p>
+                  </div>
+
+                  <input
+                    ref={inputArquivoRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={aoEscolherImagem}
+                    className="hidden"
+                  />
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => inputArquivoRef.current?.click()}
+                      className="btn-sutil inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-line bg-surface px-4 py-2 text-xs font-semibold text-ink hover:border-accent hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        className="h-4 w-4"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="17 8 12 3 7 8" />
+                        <line x1="12" x2="12" y1="3" y2="15" />
+                      </svg>
+                      {previewUrl ? "Trocar imagem" : "Selecionar imagem"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void colarImagemBotao()}
+                      className="btn-sutil inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-line bg-surface px-4 py-2 text-xs font-semibold text-accent hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        className="h-4 w-4"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                      </svg>
+                      Colar (Ctrl+V)
+                    </button>
+
+                    {arquivoImagem && (
+                      <button
+                        type="button"
+                        onClick={limparNovaImagem}
+                        className="btn-sutil inline-flex min-h-[40px] items-center rounded-xl border border-[var(--danger)]/40 bg-surface px-3.5 py-2 text-xs font-semibold text-[var(--danger)] hover:bg-[var(--danger-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        {editando ? "Desfazer troca" : "Remover"}
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -565,7 +1154,7 @@ export function AbaPontosAdmin({
           type="search"
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
-          placeholder="Buscar ponto por nome, endereço ou descrição..."
+          placeholder="Buscar ponto por nome, endereço, bairro, subcategoria ou telefone..."
           className="flex-1 rounded-xl border border-line bg-surface px-4 py-2.5 text-base text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none sm:text-sm"
         />
         <select
@@ -593,24 +1182,31 @@ export function AbaPontosAdmin({
           {pontosFiltrados.map((ponto) => (
             <article
               key={ponto.id}
-              className="card-moderno flex gap-3.5 rounded-2xl border border-line bg-surface p-4"
+              className="card-moderno flex gap-4 rounded-2xl border border-line bg-surface p-4"
             >
-              <div className="relative h-20 w-24 shrink-0 overflow-hidden rounded-xl bg-subtle">
+              <div className="relative h-24 w-28 shrink-0 overflow-hidden rounded-xl bg-subtle sm:h-28 sm:w-36">
                 <Image
                   src={urlImagemPonto(ponto.imagem)}
                   alt={ponto.nome}
                   fill
-                  sizes="96px"
+                  sizes="(max-width: 640px) 112px, 144px"
                   className="object-cover"
                 />
               </div>
 
               <div className="flex min-w-0 flex-1 flex-col">
                 <div className="flex items-start justify-between gap-2">
-                  <span className="rounded-md bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">
-                    {ponto.categoria_nome}
-                  </span>
-                  <span className="text-xs font-semibold text-ink-muted">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="rounded-md bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">
+                      {ponto.categoria_nome}
+                    </span>
+                    {ponto.subcategoria?.trim() && (
+                      <span className="rounded-md border border-line bg-page px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
+                        {ponto.subcategoria.trim()}
+                      </span>
+                    )}
+                  </div>
+                  <span className="shrink-0 text-xs font-semibold text-ink-muted">
                     #{ponto.id} · ★ {(Number(ponto.media_nota) || 0).toFixed(1)}
                   </span>
                 </div>
@@ -618,8 +1214,37 @@ export function AbaPontosAdmin({
                   {ponto.nome}
                 </h3>
                 <p className="truncate text-xs text-ink-muted">
-                  {ponto.endereco}
+                  {ponto.bairro?.trim()
+                    ? `${ponto.endereco} · ${ponto.bairro.trim()}`
+                    : ponto.endereco}
                 </p>
+                {(ponto.telefone ||
+                  ponto.whatsapp ||
+                  ponto.horario_funcionamento ||
+                  ponto.site_ou_instagram) && (
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {ponto.telefone && (
+                      <span className="rounded bg-subtle px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary">
+                        Tel
+                      </span>
+                    )}
+                    {ponto.whatsapp && (
+                      <span className="rounded bg-success-soft px-1.5 py-0.5 text-[10px] font-semibold text-success">
+                        WhatsApp
+                      </span>
+                    )}
+                    {ponto.horario_funcionamento && (
+                      <span className="rounded bg-subtle px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary">
+                        Horário
+                      </span>
+                    )}
+                    {ponto.site_ou_instagram && (
+                      <span className="rounded bg-subtle px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary">
+                        Site/IG
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 <div className="mt-auto flex flex-wrap items-center gap-2 pt-3">
                   <button
@@ -648,6 +1273,50 @@ export function AbaPontosAdmin({
               </div>
             </article>
           ))}
+        </div>
+      )}
+
+      {/* Modal de visualização ampliada da imagem do ponto */}
+      {imagemAmpliada && previewUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Visualização ampliada da foto do ponto"
+          onClick={() => setImagemAmpliada(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm sm:p-8"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+              <p className="truncate text-sm font-bold text-ink">
+                {arquivoImagem
+                  ? `${arquivoImagem.name} (${formatarTamanhoArquivo(arquivoImagem.size)})`
+                  : editando
+                    ? `Foto atual — ${editando.nome}`
+                    : "Prévia da foto do ponto"}
+              </p>
+              <button
+                type="button"
+                onClick={() => setImagemAmpliada(false)}
+                aria-label="Fechar visualização ampliada"
+                className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-line bg-page px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                Fechar (Esc)
+              </button>
+            </div>
+            <div className="relative aspect-[16/10] w-full bg-subtle">
+              <Image
+                src={previewUrl}
+                alt="Prévia ampliada da foto do ponto"
+                fill
+                unoptimized={previewUrl.startsWith("blob:")}
+                sizes="(max-width: 1024px) 100vw, 896px"
+                className="object-contain"
+              />
+            </div>
+          </div>
         </div>
       )}
     </div>

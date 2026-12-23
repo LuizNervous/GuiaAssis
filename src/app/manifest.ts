@@ -54,6 +54,20 @@ export default function manifest(): MetadataRoute.Manifest {
         url: "/servicos",
         icons: [{ src: "/imagens/icon-192.png", sizes: "192x192" }],
       },
+      {
+        name: "Telefones úteis",
+        short_name: "Utilidade",
+        description: "Emergência, saúde, prefeitura, Copel e Sanepar",
+        url: "/utilidade-publica",
+        icons: [{ src: "/imagens/icon-192.png", sizes: "192x192" }],
+      },
+      {
+        name: "Conheça Assis",
+        short_name: "A Cidade",
+        description: "Dados oficiais, turismo, como chegar e eventos",
+        url: "/cidade",
+        icons: [{ src: "/imagens/icon-192.png", sizes: "192x192" }],
+      },
     ],
   };
 }

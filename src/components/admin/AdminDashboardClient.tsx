@@ -16,16 +16,19 @@ import {
   type ResumoAdminCompleto,
 } from "@/lib/adminApi";
 import { ApiError, listarPontos } from "@/lib/api";
+import { montarUrlLogin } from "@/lib/redirecionamento";
 import type { Categoria, Ponto } from "@/types";
 import { AbaAuditoriaAdmin } from "./AbaAuditoriaAdmin";
 import { AbaAvaliacoesAdmin } from "./AbaAvaliacoesAdmin";
 import { AbaCategoriasAdmin } from "./AbaCategoriasAdmin";
 import { AbaPontosAdmin } from "./AbaPontosAdmin";
+import { AbaSugestoesAdmin } from "./AbaSugestoesAdmin";
 import { AbaUsuariosAdmin } from "./AbaUsuariosAdmin";
 
 type AbaAdmin =
   | "resumo"
   | "pontos"
+  | "sugestoes"
   | "categorias"
   | "usuarios"
   | "avaliacoes"
@@ -40,6 +43,10 @@ export function AdminDashboardClient() {
   const [adminInfo, setAdminInfo] = useState<AdminVerificado | null>(null);
   const [abaAtiva, setAbaAtiva] = useState<AbaAdmin>("resumo");
   const [filtroCategoriaPontos, setFiltroCategoriaPontos] = useState("");
+  const [solicitacaoEdicaoPonto, setSolicitacaoEdicaoPonto] = useState<{
+    id: number;
+    seq: number;
+  } | null>(null);
 
   const [resumo, setResumo] = useState<ResumoAdminCompleto | null>(null);
   const [pontos, setPontos] = useState<Ponto[]>([]);
@@ -80,7 +87,9 @@ export function AdminDashboardClient() {
         "erro",
         4000,
       );
-      router.replace("/login");
+      router.replace(
+        montarUrlLogin(`${window.location.pathname}${window.location.search}`),
+      );
       return;
     }
 
@@ -101,7 +110,11 @@ export function AdminDashboardClient() {
         if (erro instanceof ApiError && erro.status === 401) {
           void sair({ silencioso: true });
           mostrarAlerta("Sessão expirada. Faça login novamente.", "erro", 4000);
-          router.replace("/login");
+          router.replace(
+            montarUrlLogin(
+              `${window.location.pathname}${window.location.search}`,
+            ),
+          );
         } else {
           mostrarAlerta(
             "Acesso negado: esta área é restrita a administradores.",
@@ -141,6 +154,11 @@ export function AdminDashboardClient() {
   const abas: { id: AbaAdmin; rotulo: string; badge?: number }[] = [
     { id: "resumo", rotulo: "Visão Geral" },
     { id: "pontos", rotulo: "Pontos", badge: resumo?.total_pontos },
+    {
+      id: "sugestoes",
+      rotulo: "Sugestões",
+      badge: resumo?.total_sugestoes_pendentes,
+    },
     { id: "categorias", rotulo: "Categorias", badge: resumo?.total_categorias },
     { id: "usuarios", rotulo: "Usuários", badge: resumo?.total_usuarios },
     { id: "avaliacoes", rotulo: "Avaliações", badge: resumo?.total_avaliacoes },
@@ -414,7 +432,22 @@ export function AdminDashboardClient() {
             pontos={pontos}
             categorias={categorias}
             filtroCategoriaInicial={filtroCategoriaPontos}
+            solicitacaoEdicao={solicitacaoEdicaoPonto}
             aoAtualizarDados={() => carregarDadosBase()}
+          />
+        )}
+
+        {/* ABA 2.5: SUGESTÕES DA COMUNIDADE */}
+        {abaAtiva === "sugestoes" && (
+          <AbaSugestoesAdmin
+            aoAlterarDados={() => carregarDadosBase()}
+            aoAbrirEdicaoPonto={(idPonto) => {
+              setSolicitacaoEdicaoPonto((atual) => ({
+                id: idPonto,
+                seq: (atual?.seq ?? 0) + 1,
+              }));
+              setAbaAtiva("pontos");
+            }}
           />
         )}
 

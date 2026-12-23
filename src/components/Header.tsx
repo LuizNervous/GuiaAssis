@@ -23,7 +23,9 @@ export function Header() {
   const itensNavegacao = [
     { href: "/", label: "Início" },
     { href: "/mapa", label: "Mapa" },
-    { href: "/servicos", label: "Guia de Serviços" },
+    { href: "/servicos", label: "Serviços" },
+    { href: "/cidade", label: "A Cidade" },
+    { href: "/utilidade-publica", label: "Utilidade Pública" },
     { href: "/historia", label: "História" },
     ...(ehAdminExibido ? [{ href: "/admin", label: "Painel Admin" }] : []),
   ];

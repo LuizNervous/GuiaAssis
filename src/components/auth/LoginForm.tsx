@@ -45,6 +45,7 @@ export function LoginForm() {
         "sucesso",
         3000,
       );
+      router.refresh();
       router.push(destinoPosLogin);
     } catch (erro) {
       if (

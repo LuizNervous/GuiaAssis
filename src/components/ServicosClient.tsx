@@ -2,11 +2,16 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
+import { BadgeCategoria } from "@/components/BadgeCategoria";
+import { ModalSugestaoPonto } from "@/components/ModalSugestaoPonto";
 import { ScrollReveal } from "@/components/ScrollReveal";
 import { useAuth } from "@/contexts/AuthContext";
 import { listarPontos } from "@/lib/api";
 import { urlImagemPonto } from "@/lib/imagens";
+import { ICONES_SVG, obterMetaCategoria } from "@/lib/mapaUtils";
+import { textoOpcionalLimpo } from "@/lib/pontoUtils";
 import type { Ponto } from "@/types";
 
 type Ordenacao = "nota" | "nome" | "avaliacoes";
@@ -54,6 +59,11 @@ function CardPonto({
   const mediaNota = Number(ponto.media_nota) || 0;
   const totalAvaliacoes = Number(ponto.total_avaliacoes) || 0;
   const tags = extrairTags(ponto.tags);
+  const bairroLimpo = textoOpcionalLimpo(ponto.bairro);
+  const subcategoriaLimpa = textoOpcionalLimpo(ponto.subcategoria);
+  const temTelefoneOuZap = Boolean(
+    textoOpcionalLimpo(ponto.telefone) || textoOpcionalLimpo(ponto.whatsapp),
+  );
 
   function aoMoverMouse(e: React.MouseEvent<HTMLElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -113,9 +123,12 @@ function CardPonto({
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100"
           />
-          <span className="absolute top-3 left-3 z-20 rounded-lg bg-surface/92 px-2.5 py-1 text-xs font-semibold text-ink shadow-sm backdrop-blur-sm transition-transform duration-300 group-hover:translate-x-0.5">
-            {ponto.categoria_nome || "Geral"}
-          </span>
+          <BadgeCategoria
+            categoria={ponto.categoria_nome}
+            rotulo={ponto.categoria_nome || "Geral"}
+            variante="overlay"
+            className="absolute top-3 left-3 z-20 transition-transform duration-300 group-hover:translate-x-0.5"
+          />
           <button
             type="button"
             onClick={aoClicarFavorito}
@@ -173,7 +186,27 @@ function CardPonto({
             </div>
           </div>
 
-          <p className="mt-2 text-xs text-ink-muted">{ponto.endereco}</p>
+          <p className="mt-2 text-xs text-ink-muted">
+            {bairroLimpo &&
+            !ponto.endereco.toLowerCase().includes(bairroLimpo.toLowerCase())
+              ? `${ponto.endereco} · ${bairroLimpo}`
+              : ponto.endereco}
+          </p>
+
+          {(subcategoriaLimpa || temTelefoneOuZap) && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {subcategoriaLimpa && (
+                <span className="max-w-full truncate whitespace-nowrap rounded-full border border-line bg-page px-2 py-0.5 text-[11px] font-semibold text-ink-secondary">
+                  {subcategoriaLimpa}
+                </span>
+              )}
+              {temTelefoneOuZap && (
+                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">
+                  Contato direto
+                </span>
+              )}
+            </div>
+          )}
 
           {ponto.descricao && (
             <p className="mt-2.5 line-clamp-2 text-sm leading-relaxed text-ink-secondary">
@@ -228,13 +261,46 @@ export function ServicosClient({
   pontosIniciais,
   erroInicial = false,
 }: ServicosClientProps) {
+  const searchParams = useSearchParams();
+  const chaveUrl = `${searchParams.get("q") ?? ""}|${searchParams.get("categoria") ?? ""}|${searchParams.get("bairro") ?? ""}|${searchParams.get("subcategoria") ?? ""}`;
   const { favoritosIds, alternarFavorito } = useAuth();
   const [pontos, setPontos] = useState<Ponto[]>(pontosIniciais);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState(erroInicial);
-  const [busca, setBusca] = useState("");
-  const [categoriaAtiva, setCategoriaAtiva] = useState("todos");
+  const [ultimaChaveUrl, setUltimaChaveUrl] = useState(chaveUrl);
+  const [busca, setBusca] = useState(() => searchParams.get("q") || "");
+  const [categoriaAtiva, setCategoriaAtiva] = useState(() => {
+    const cat = searchParams.get("categoria");
+    return cat ? removerAcentos(cat.trim()) : "todos";
+  });
+  const [bairroAtivo, setBairroAtivo] = useState(() => {
+    const b = searchParams.get("bairro");
+    return b ? removerAcentos(b.trim()) : "todos";
+  });
+  const [subcategoriaAtiva, setSubcategoriaAtiva] = useState(() => {
+    const sub = searchParams.get("subcategoria");
+    return sub ? removerAcentos(sub.trim()) : "todos";
+  });
   const [ordenacao, setOrdenacao] = useState<Ordenacao>("nota");
+  const [modalSugestaoAberto, setModalSugestaoAberto] = useState(false);
+
+  if (chaveUrl !== ultimaChaveUrl) {
+    setUltimaChaveUrl(chaveUrl);
+    const qUrl = searchParams.get("q");
+    const catUrl = searchParams.get("categoria");
+    const bairroUrl = searchParams.get("bairro");
+    const subUrl = searchParams.get("subcategoria");
+    setBusca(qUrl ?? "");
+    setCategoriaAtiva(
+      catUrl ? removerAcentos(catUrl.trim()) || "todos" : "todos",
+    );
+    setBairroAtivo(
+      bairroUrl ? removerAcentos(bairroUrl.trim()) || "todos" : "todos",
+    );
+    setSubcategoriaAtiva(
+      subUrl ? removerAcentos(subUrl.trim()) || "todos" : "todos",
+    );
+  }
 
   const categorias = useMemo(() => {
     const mapa = new Map<string, { rotulo: string; qtd: number }>();
@@ -254,6 +320,54 @@ export function ServicosClient({
     );
   }, [pontos]);
 
+  const bairrosDisponiveis = useMemo(() => {
+    const mapa = new Map<string, { rotulo: string; qtd: number }>();
+    for (const p of pontos) {
+      const b = textoOpcionalLimpo(p.bairro);
+      if (!b) continue;
+      const chave = removerAcentos(b);
+      const atual = mapa.get(chave);
+      if (atual) {
+        atual.qtd += 1;
+      } else {
+        mapa.set(chave, { rotulo: b, qtd: 1 });
+      }
+    }
+    return Array.from(mapa.entries()).sort((a, b) =>
+      a[1].rotulo.localeCompare(b[1].rotulo, "pt-BR"),
+    );
+  }, [pontos]);
+
+  const subcategoriasDisponiveis = useMemo(() => {
+    const mapa = new Map<string, { rotulo: string; qtd: number }>();
+    for (const p of pontos) {
+      if (categoriaAtiva === "favoritos") {
+        if (!favoritosIds.has(Number(p.id))) continue;
+      } else if (categoriaAtiva !== "todos") {
+        if (removerAcentos((p.categoria_nome || "").trim()) !== categoriaAtiva) {
+          continue;
+        }
+      }
+      const sub = textoOpcionalLimpo(p.subcategoria);
+      if (!sub) continue;
+      const chave = removerAcentos(sub);
+      const atual = mapa.get(chave);
+      if (atual) {
+        atual.qtd += 1;
+      } else {
+        mapa.set(chave, { rotulo: sub, qtd: 1 });
+      }
+    }
+    return Array.from(mapa.entries()).sort((a, b) =>
+      a[1].rotulo.localeCompare(b[1].rotulo, "pt-BR"),
+    );
+  }, [categoriaAtiva, favoritosIds, pontos]);
+
+  const nomesCategorias = useMemo(
+    () => categorias.map(([, info]) => info.rotulo),
+    [categorias],
+  );
+
   const pontosFiltrados = useMemo(() => {
     const termo = removerAcentos(busca.trim());
 
@@ -265,11 +379,23 @@ export function ServicosClient({
         if (catPonto !== categoriaAtiva) return false;
       }
 
+      if (bairroAtivo !== "todos") {
+        const bPonto = removerAcentos((ponto.bairro || "").trim());
+        if (bPonto !== bairroAtivo) return false;
+      }
+
+      if (subcategoriaAtiva !== "todos") {
+        const subPonto = removerAcentos((ponto.subcategoria || "").trim());
+        if (subPonto !== subcategoriaAtiva) return false;
+      }
+
       if (!termo) return true;
 
       const campos = [
         ponto.nome,
         ponto.endereco,
+        ponto.bairro || "",
+        ponto.subcategoria || "",
         ponto.descricao || "",
         ponto.categoria_nome || "",
         ponto.tags || "",
@@ -294,7 +420,28 @@ export function ServicosClient({
       if (diffNota !== 0) return diffNota;
       return a.nome.localeCompare(b.nome, "pt-BR");
     });
-  }, [busca, categoriaAtiva, favoritosIds, ordenacao, pontos]);
+  }, [
+    bairroAtivo,
+    busca,
+    categoriaAtiva,
+    favoritosIds,
+    ordenacao,
+    pontos,
+    subcategoriaAtiva,
+  ]);
+
+  const temFiltroAtivo =
+    Boolean(busca.trim()) ||
+    categoriaAtiva !== "todos" ||
+    bairroAtivo !== "todos" ||
+    subcategoriaAtiva !== "todos";
+
+  function limparTodosFiltros() {
+    setBusca("");
+    setCategoriaAtiva("todos");
+    setBairroAtivo("todos");
+    setSubcategoriaAtiva("todos");
+  }
 
   async function tentarRecarregar() {
     setCarregando(true);
@@ -326,23 +473,50 @@ export function ServicosClient({
               avaliados pela comunidade.
             </p>
           </div>
-          <p className="inline-flex items-center gap-2 self-start rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs font-semibold text-ink-secondary md:self-auto">
-            <span
-              aria-hidden="true"
-              className="h-2 w-2 rounded-full bg-accent"
-            />
-            {pontosFiltrados.length}{" "}
-            {pontosFiltrados.length === 1
-              ? "local encontrado"
-              : "locais encontrados"}
-          </p>
+          <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
+            <p
+              role="status"
+              aria-atomic="true"
+              className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink-secondary"
+            >
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 rounded-full bg-accent"
+              />
+              {pontosFiltrados.length}{" "}
+              {pontosFiltrados.length === 1
+                ? "local encontrado"
+                : "locais encontrados"}
+            </p>
+
+            <button
+              type="button"
+              onClick={() => setModalSugestaoAberto(true)}
+              className="btn-moderno inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-accent-contrast hover:bg-accent-hover"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                className="h-4 w-4 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M12 5v14" />
+                <path d="M5 12h14" />
+              </svg>
+              <span>Sugerir novo local</span>
+            </button>
+          </div>
         </div>
 
         {/* Controles de busca com anel de foco suave e botão limpar */}
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
           <div className="group/search relative flex-1">
             <label htmlFor="buscaServicos" className="sr-only">
-              Buscar por nome, endereço, categoria ou tag
+              Buscar por nome, endereço, bairro, subcategoria, categoria ou tag
             </label>
             <svg
               aria-hidden="true"
@@ -362,38 +536,76 @@ export function ServicosClient({
               type="search"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
-              placeholder="Buscar por nome, endereço, categoria ou tag..."
-              className="w-full rounded-xl border border-line bg-surface py-2.5 pr-10 pl-10 text-base text-ink placeholder:text-ink-muted transition-all duration-200 focus:border-accent focus:shadow-[0_0_0_4px_rgba(37,99,235,0.14)] focus:outline-none sm:text-sm"
+              placeholder="Buscar por nome, endereço, bairro, subcategoria ou tag..."
+              className="w-full rounded-xl border border-line bg-surface py-2.5 pr-10 pl-10 text-base text-ink placeholder:text-ink-muted transition-all duration-200 focus:border-accent focus:shadow-[0_0_0_4px_rgba(37,99,235,0.14)] focus:outline-none sm:text-sm [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
             />
             {busca && (
               <button
                 type="button"
                 onClick={() => setBusca("")}
                 aria-label="Limpar busca"
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md px-1.5 py-0.5 text-xs font-bold text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+                className="absolute top-1/2 right-2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-accent transition-colors hover:bg-accent-soft hover:text-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                ×
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="h-4 w-4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
               </button>
             )}
           </div>
 
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="ordenarServicos"
-              className="shrink-0 text-xs font-semibold text-ink-muted"
-            >
-              Ordenar por
-            </label>
-            <select
-              id="ordenarServicos"
-              value={ordenacao}
-              onChange={(e) => setOrdenacao(e.target.value as Ordenacao)}
-              className="flex-1 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-base font-medium text-ink transition-all duration-200 focus:border-accent focus:shadow-[0_0_0_4px_rgba(37,99,235,0.14)] focus:outline-none sm:flex-none sm:text-sm"
-            >
-              <option value="nota">Melhor avaliados</option>
-              <option value="avaliacoes">Mais avaliados</option>
-              <option value="nome">Ordem alfabética</option>
-            </select>
+          <div className="flex flex-wrap items-center gap-2">
+            {bairrosDisponiveis.length > 0 && (
+              <div className="flex flex-1 items-center gap-2 sm:flex-none">
+                <label
+                  htmlFor="filtroBairroServicos"
+                  className="shrink-0 text-xs font-semibold text-ink-muted"
+                >
+                  Bairro
+                </label>
+                <select
+                  id="filtroBairroServicos"
+                  value={bairroAtivo}
+                  onChange={(e) => setBairroAtivo(e.target.value)}
+                  className="flex-1 rounded-xl border border-line bg-surface px-3 py-2.5 text-base font-medium text-ink transition-all duration-200 focus:border-accent focus:shadow-[0_0_0_4px_rgba(37,99,235,0.14)] focus:outline-none sm:flex-none sm:text-sm"
+                >
+                  <option value="todos">Todos os bairros</option>
+                  {bairrosDisponiveis.map(([chave, info]) => (
+                    <option key={chave} value={chave}>
+                      {info.rotulo} ({info.qtd})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="flex flex-1 items-center gap-2 sm:flex-none">
+              <label
+                htmlFor="ordenarServicos"
+                className="shrink-0 text-xs font-semibold text-ink-muted"
+              >
+                Ordenar por
+              </label>
+              <select
+                id="ordenarServicos"
+                value={ordenacao}
+                onChange={(e) => setOrdenacao(e.target.value as Ordenacao)}
+                className="flex-1 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-base font-medium text-ink transition-all duration-200 focus:border-accent focus:shadow-[0_0_0_4px_rgba(37,99,235,0.14)] focus:outline-none sm:flex-none sm:text-sm"
+              >
+                <option value="nota">Melhor avaliados</option>
+                <option value="avaliacoes">Mais avaliados</option>
+                <option value="nome">Ordem alfabética</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -405,46 +617,149 @@ export function ServicosClient({
         >
           <button
             type="button"
-            onClick={() => setCategoriaAtiva("todos")}
+            onClick={() => {
+              setCategoriaAtiva("todos");
+              setSubcategoriaAtiva("todos");
+            }}
             aria-pressed={categoriaAtiva === "todos"}
-            className={`btn-sutil min-h-[38px] shrink-0 rounded-full border px-4 py-1.5 text-xs font-semibold ${
+            className={`btn-sutil inline-flex min-h-[38px] shrink-0 items-center gap-2 rounded-full border py-1.5 pr-3.5 pl-2 text-xs font-semibold whitespace-nowrap ${
               categoriaAtiva === "todos"
                 ? "border-accent bg-accent text-accent-contrast shadow-sm"
                 : "border-line bg-surface text-ink-secondary hover:border-accent hover:text-ink"
             }`}
           >
-            Todos ({pontos.length})
+            <span
+              aria-hidden="true"
+              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full [&>svg]:h-3 [&>svg]:w-3"
+              style={
+                categoriaAtiva === "todos"
+                  ? { backgroundColor: "rgba(255,255,255,0.2)", color: "#ffffff" }
+                  : { backgroundColor: "rgba(37, 99, 235, 0.12)", color: "#2563eb" }
+              }
+              dangerouslySetInnerHTML={{ __html: ICONES_SVG.todos }}
+            />
+            <span>Todos ({pontos.length})</span>
           </button>
 
           <button
             type="button"
             onClick={() => setCategoriaAtiva("favoritos")}
             aria-pressed={categoriaAtiva === "favoritos"}
-            className={`btn-sutil min-h-[38px] shrink-0 rounded-full border px-4 py-1.5 text-xs font-semibold ${
+            className={`btn-sutil inline-flex min-h-[38px] shrink-0 items-center gap-2 rounded-full border py-1.5 pr-3.5 pl-2 text-xs font-semibold whitespace-nowrap ${
               categoriaAtiva === "favoritos"
-                ? "border-accent bg-accent text-accent-contrast shadow-sm"
-                : "border-line bg-surface text-ink-secondary hover:border-accent hover:text-ink"
+                ? "border-[#db2777] bg-[#db2777] text-white shadow-sm"
+                : "border-line bg-surface text-ink-secondary hover:border-[#db2777]/60 hover:text-ink"
             }`}
           >
-            Favoritos ({favoritosIds.size})
+            <span
+              aria-hidden="true"
+              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full [&>svg]:h-3 [&>svg]:w-3"
+              style={
+                categoriaAtiva === "favoritos"
+                  ? { backgroundColor: "rgba(255,255,255,0.2)", color: "#ffffff" }
+                  : { backgroundColor: "rgba(219, 39, 119, 0.12)", color: "#db2777" }
+              }
+              dangerouslySetInnerHTML={{ __html: ICONES_SVG.favoritos }}
+            />
+            <span>Favoritos ({favoritosIds.size})</span>
           </button>
 
-          {categorias.map(([chave, info]) => (
+          {categorias.map(([chave, info]) => {
+            const meta = obterMetaCategoria(info.rotulo);
+            const ativa = categoriaAtiva === chave;
+            return (
+              <button
+                key={chave}
+                type="button"
+                onClick={() => {
+                  setCategoriaAtiva(chave);
+                  setSubcategoriaAtiva("todos");
+                }}
+                aria-pressed={ativa}
+                style={
+                  ativa
+                    ? {
+                        backgroundColor: meta.cor,
+                        borderColor: meta.cor,
+                        color: "#ffffff",
+                      }
+                    : undefined
+                }
+                className={`btn-sutil inline-flex min-h-[38px] shrink-0 items-center gap-2 rounded-full border py-1.5 pr-3.5 pl-2 text-xs font-semibold whitespace-nowrap ${
+                  ativa
+                    ? "shadow-sm"
+                    : "border-line bg-surface text-ink-secondary hover:border-line-strong hover:text-ink"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full [&>svg]:h-3 [&>svg]:w-3"
+                  style={
+                    ativa
+                      ? { backgroundColor: "rgba(255,255,255,0.2)", color: "#ffffff" }
+                      : { backgroundColor: meta.bg, color: meta.cor }
+                  }
+                  dangerouslySetInnerHTML={{ __html: meta.svg }}
+                />
+                <span>
+                  {info.rotulo} ({info.qtd})
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Filtros secundários de subcategoria quando disponíveis */}
+        {subcategoriasDisponiveis.length > 0 && (
+          <div
+            role="group"
+            aria-label="Filtrar por subcategoria"
+            className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/70 pt-3"
+          >
+            <span className="text-xs font-semibold text-ink-muted">
+              Subcategoria:
+            </span>
             <button
-              key={chave}
               type="button"
-              onClick={() => setCategoriaAtiva(chave)}
-              aria-pressed={categoriaAtiva === chave}
-              className={`btn-sutil min-h-[38px] shrink-0 rounded-full border px-4 py-1.5 text-xs font-semibold ${
-                categoriaAtiva === chave
-                  ? "border-accent bg-accent text-accent-contrast shadow-sm"
+              onClick={() => setSubcategoriaAtiva("todos")}
+              aria-pressed={subcategoriaAtiva === "todos"}
+              className={`inline-flex min-h-[34px] items-center whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                subcategoriaAtiva === "todos"
+                  ? "border-accent bg-accent text-accent-contrast"
                   : "border-line bg-surface text-ink-secondary hover:border-accent hover:text-ink"
               }`}
             >
-              {info.rotulo} ({info.qtd})
+              Todas
             </button>
-          ))}
-        </div>
+            {subcategoriasDisponiveis.map(([chave, info]) => {
+              const ativa = subcategoriaAtiva === chave;
+              return (
+                <button
+                  key={chave}
+                  type="button"
+                  onClick={() => setSubcategoriaAtiva(chave)}
+                  aria-pressed={ativa}
+                  className={`inline-flex min-h-[34px] items-center whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                    ativa
+                      ? "border-accent bg-accent-soft text-accent"
+                      : "border-line bg-surface text-ink-secondary hover:border-accent hover:text-ink"
+                  }`}
+                >
+                  {info.rotulo} ({info.qtd})
+                </button>
+              );
+            })}
+            {temFiltroAtivo && (
+              <button
+                type="button"
+                onClick={limparTodosFiltros}
+                className="ml-auto text-xs font-semibold text-accent hover:underline"
+              >
+                Limpar filtros
+              </button>
+            )}
+          </div>
+        )}
       </header>
 
       {/* Grade de resultados */}
@@ -477,20 +792,26 @@ export function ServicosClient({
                 ? "Você ainda não favoritou locais ou nenhum favorito corresponde à busca."
                 : "Tente buscar outro termo ou limpar os filtros selecionados."}
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                setBusca("");
-                setCategoriaAtiva("todos");
-              }}
-              className="btn-sutil mt-4 rounded-xl border border-line bg-page px-4 py-2 text-sm font-semibold text-ink hover:border-accent hover:text-accent"
-            >
-              Limpar filtros
-            </button>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={limparTodosFiltros}
+                className="btn-sutil rounded-xl border border-line bg-page px-4 py-2 text-sm font-semibold text-ink hover:border-accent hover:text-accent"
+              >
+                Limpar filtros
+              </button>
+              <button
+                type="button"
+                onClick={() => setModalSugestaoAberto(true)}
+                className="btn-moderno rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-accent-contrast hover:bg-accent-hover"
+              >
+                Sugerir este local
+              </button>
+            </div>
           </div>
         ) : (
           <div
-            key={`${categoriaAtiva}-${ordenacao}`}
+            key={`${categoriaAtiva}-${bairroAtivo}-${subcategoriaAtiva}-${ordenacao}`}
             className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
           >
             {pontosFiltrados.map((ponto, indice) => (
@@ -505,6 +826,14 @@ export function ServicosClient({
           </div>
         )}
       </section>
+
+      {/* Modal comunitário para sugerir novo local */}
+      <ModalSugestaoPonto
+        aberto={modalSugestaoAberto}
+        tipo="novo_local"
+        categoriasDisponiveis={nomesCategorias}
+        aoFechar={() => setModalSugestaoAberto(false)}
+      />
     </div>
   );
 }

@@ -18,3 +18,13 @@ export function sanitizarDestinoPosLogin(
   }
   return limpo;
 }
+
+/**
+ * Monta a URL de login preservando o caminho de retorno em `?next=...`
+ * somente quando o destino é uma rota interna válida.
+ */
+export function montarUrlLogin(destino?: string | null): string {
+  const destinoSeguro = sanitizarDestinoPosLogin(destino, "");
+  if (!destinoSeguro) return "/login";
+  return `/login?next=${encodeURIComponent(destinoSeguro)}`;
+}

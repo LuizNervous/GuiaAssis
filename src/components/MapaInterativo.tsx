@@ -52,6 +52,14 @@ export function MapaInterativo({ pontosIniciais }: MapaInterativoProps) {
     const catParam = searchParams.get("categoria");
     return catParam ? chaveCategoria(catParam) : "todos";
   });
+  const [bairroAtivo, setBairroAtivo] = useState<string>(() => {
+    const bParam = searchParams.get("bairro");
+    return bParam ? normalizarTexto(bParam) : "todos";
+  });
+  const [subcategoriaAtiva, setSubcategoriaAtiva] = useState<string>(() => {
+    const subParam = searchParams.get("subcategoria");
+    return subParam ? normalizarTexto(subParam) : "todos";
+  });
   const [ordenacao, setOrdenacao] = useState<OrdenacaoMapa>("relevancia");
   const [limiteExibicao, setLimiteExibicao] = useState(LIMITE_LOTE);
   const [mostrarNomes, setMostrarNomes] = useState(true);
@@ -199,6 +207,44 @@ export function MapaInterativo({ pontosIniciais }: MapaInterativoProps) {
     return tiles;
   }, [favoritosIds.size, pontos]);
 
+  const bairrosDisponiveis = useMemo(() => {
+    const mapa = new Map<string, { rotulo: string; qtd: number }>();
+    for (const p of pontos) {
+      const b = p.bairro?.trim();
+      if (!b) continue;
+      const chave = normalizarTexto(b);
+      const atual = mapa.get(chave);
+      if (atual) atual.qtd += 1;
+      else mapa.set(chave, { rotulo: b, qtd: 1 });
+    }
+    return Array.from(mapa.entries()).sort((a, b) =>
+      a[1].rotulo.localeCompare(b[1].rotulo, "pt-BR"),
+    );
+  }, [pontos]);
+
+  const subcategoriasDisponiveis = useMemo(() => {
+    const mapa = new Map<string, { rotulo: string; qtd: number }>();
+    for (const p of pontos) {
+      const chaveCat = chaveCategoria(p.categoria_nome);
+      const bateCat =
+        categoriaAtiva === "todos"
+          ? true
+          : categoriaAtiva === "favoritos"
+            ? favoritosIds.has(Number(p.id))
+            : chaveCat === categoriaAtiva;
+      if (!bateCat) continue;
+      const sub = p.subcategoria?.trim();
+      if (!sub) continue;
+      const chave = normalizarTexto(sub);
+      const atual = mapa.get(chave);
+      if (atual) atual.qtd += 1;
+      else mapa.set(chave, { rotulo: sub, qtd: 1 });
+    }
+    return Array.from(mapa.entries()).sort((a, b) =>
+      a[1].rotulo.localeCompare(b[1].rotulo, "pt-BR"),
+    );
+  }, [categoriaAtiva, favoritosIds, pontos]);
+
   // Pontos filtrados + distância + ordenação
   const pontosFiltrados: PontoComDistancia[] = useMemo(() => {
     const termo = normalizarTexto(busca);
@@ -217,11 +263,29 @@ export function MapaInterativo({ pontosIniciais }: MapaInterativoProps) {
             : chave === categoriaAtiva;
 
       if (!bateCat) return false;
+      if (
+        bairroAtivo !== "todos" &&
+        normalizarTexto(p.bairro) !== bairroAtivo
+      ) {
+        return false;
+      }
+      if (
+        subcategoriaAtiva !== "todos" &&
+        normalizarTexto(p.subcategoria) !== subcategoriaAtiva
+      ) {
+        return false;
+      }
       if (!termo) return true;
 
-      return [p.nome, p.endereco, p.descricao, p.categoria_nome, p.tags].some(
-        (campo) => normalizarTexto(campo).includes(termo),
-      );
+      return [
+        p.nome,
+        p.endereco,
+        p.bairro,
+        p.subcategoria,
+        p.descricao,
+        p.categoria_nome,
+        p.tags,
+      ].some((campo) => normalizarTexto(campo).includes(termo));
     });
 
     const comDistancia: PontoComDistancia[] = filtrados.map((p) => ({
@@ -254,7 +318,16 @@ export function MapaInterativo({ pontosIniciais }: MapaInterativoProps) {
     }
 
     return comDistancia;
-  }, [busca, categoriaAtiva, favoritosIds, ordenacao, pontos, posicaoUsuario]);
+  }, [
+    bairroAtivo,
+    busca,
+    categoriaAtiva,
+    favoritosIds,
+    ordenacao,
+    pontos,
+    posicaoUsuario,
+    subcategoriaAtiva,
+  ]);
 
   const pontosVisiveis = useMemo(
     () => pontosFiltrados.slice(0, limiteExibicao),
@@ -758,9 +831,13 @@ export function MapaInterativo({ pontosIniciais }: MapaInterativoProps) {
 
   function selecionarCategoria(chave: string) {
     setCategoriaAtiva(chave);
+    setSubcategoriaAtiva("todos");
     setLimiteExibicao(LIMITE_LOTE);
 
     const filtradosProx = pontos.filter((p) => {
+      if (bairroAtivo !== "todos" && normalizarTexto(p.bairro) !== bairroAtivo) {
+        return false;
+      }
       if (chave === "todos") return true;
       if (chave === "favoritos") return favoritosIds.has(Number(p.id));
       return chaveCategoria(p.categoria_nome) === chave;
@@ -770,6 +847,8 @@ export function MapaInterativo({ pontosIniciais }: MapaInterativoProps) {
 
   function resetarFiltros() {
     setCategoriaAtiva("todos");
+    setBairroAtivo("todos");
+    setSubcategoriaAtiva("todos");
     setBusca("");
     setLimiteExibicao(LIMITE_LOTE);
     enquadrarResultados(pontos);
@@ -787,9 +866,27 @@ export function MapaInterativo({ pontosIniciais }: MapaInterativoProps) {
       rotulo = meta.rotulo;
       cor = meta.cor;
     }
-    const sufixo = busca.trim() ? ` · "${busca.trim()}"` : "";
-    return { texto: `${rotulo}${sufixo}`, cor };
-  }, [busca, categoriaAtiva]);
+    const partes = [rotulo];
+    if (subcategoriaAtiva !== "todos") {
+      const subItem = subcategoriasDisponiveis.find(
+        ([k]) => k === subcategoriaAtiva,
+      );
+      if (subItem) partes.push(subItem[1].rotulo);
+    }
+    if (bairroAtivo !== "todos") {
+      const bItem = bairrosDisponiveis.find(([k]) => k === bairroAtivo);
+      if (bItem) partes.push(bItem[1].rotulo);
+    }
+    if (busca.trim()) partes.push(`"${busca.trim()}"`);
+    return { texto: partes.join(" · "), cor };
+  }, [
+    bairroAtivo,
+    bairrosDisponiveis,
+    busca,
+    categoriaAtiva,
+    subcategoriaAtiva,
+    subcategoriasDisponiveis,
+  ]);
 
   const restantes = pontosFiltrados.length - pontosVisiveis.length;
 
@@ -873,6 +970,60 @@ export function MapaInterativo({ pontosIniciais }: MapaInterativoProps) {
               );
             })}
           </div>
+
+          {/* Filtros secundários de bairro e subcategoria quando disponíveis */}
+          {(bairrosDisponiveis.length > 0 ||
+            subcategoriasDisponiveis.length > 0) && (
+            <div className="grid grid-cols-1 gap-2 border-b border-line bg-page/55 px-3.5 py-2.5 sm:grid-cols-2 lg:grid-cols-2">
+              {bairrosDisponiveis.length > 0 && (
+                <div>
+                  <label htmlFor="mapaFiltroBairro" className="sr-only">
+                    Filtrar por bairro
+                  </label>
+                  <select
+                    id="mapaFiltroBairro"
+                    value={bairroAtivo}
+                    onChange={(e) => {
+                      setBairroAtivo(e.target.value);
+                      setLimiteExibicao(LIMITE_LOTE);
+                    }}
+                    className="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink focus:border-accent focus:outline-none"
+                  >
+                    <option value="todos">Todos os bairros</option>
+                    {bairrosDisponiveis.map(([chave, info]) => (
+                      <option key={chave} value={chave}>
+                        {info.rotulo} ({info.qtd})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {subcategoriasDisponiveis.length > 0 && (
+                <div>
+                  <label htmlFor="mapaFiltroSubcategoria" className="sr-only">
+                    Filtrar por subcategoria
+                  </label>
+                  <select
+                    id="mapaFiltroSubcategoria"
+                    value={subcategoriaAtiva}
+                    onChange={(e) => {
+                      setSubcategoriaAtiva(e.target.value);
+                      setLimiteExibicao(LIMITE_LOTE);
+                    }}
+                    className="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink focus:border-accent focus:outline-none"
+                  >
+                    <option value="todos">Todas subcategorias</option>
+                    {subcategoriasDisponiveis.map(([chave, info]) => (
+                      <option key={chave} value={chave}>
+                        {info.rotulo} ({info.qtd})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Barra de contagem e ordenação */}
           <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
@@ -1019,14 +1170,24 @@ export function MapaInterativo({ pontosIniciais }: MapaInterativoProps) {
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                               <span
-                                className="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
                                 style={{
                                   backgroundColor: meta.bg,
                                   color: meta.cor,
                                 }}
                               >
+                                <span
+                                  aria-hidden="true"
+                                  className="inline-flex shrink-0 [&>svg]:h-2.5 [&>svg]:w-2.5"
+                                  dangerouslySetInnerHTML={{ __html: meta.svg }}
+                                />
                                 {meta.rotulo}
                               </span>
+                              {ponto.subcategoria?.trim() && (
+                                <span className="max-w-[110px] truncate whitespace-nowrap rounded-full border border-line bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-ink-secondary">
+                                  {ponto.subcategoria.trim()}
+                                </span>
+                              )}
                               <span className="text-xs font-bold text-ink">
                                 <span className="text-amber-500">★</span> {nota}{" "}
                                 <span className="font-normal text-ink-muted">
@@ -1085,7 +1246,12 @@ export function MapaInterativo({ pontosIniciais }: MapaInterativoProps) {
                             title={ponto.endereco}
                             className="truncate text-xs text-ink-muted"
                           >
-                            {ponto.endereco || "Assis Chateaubriand, PR"}
+                            {ponto.bairro?.trim() &&
+                            !(ponto.endereco || "")
+                              .toLowerCase()
+                              .includes(ponto.bairro.trim().toLowerCase())
+                              ? `${ponto.endereco || "Assis Chateaubriand, PR"} · ${ponto.bairro.trim()}`
+                              : ponto.endereco || "Assis Chateaubriand, PR"}
                           </p>
                           <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-secondary">
                             {ponto.descricao ||
@@ -1177,7 +1343,7 @@ export function MapaInterativo({ pontosIniciais }: MapaInterativoProps) {
               <path d="m21 21-4.3-4.3" />
             </svg>
             <label htmlFor="mapaBusca" className="sr-only">
-              Buscar local, rua, bairro ou tag
+              Buscar local, rua, bairro, subcategoria ou tag
             </label>
             <input
               ref={campoBuscaRef}
@@ -1188,9 +1354,9 @@ export function MapaInterativo({ pontosIniciais }: MapaInterativoProps) {
                 setBusca(e.target.value);
                 setLimiteExibicao(LIMITE_LOTE);
               }}
-              placeholder="Buscar local, rua ou tag…"
+              placeholder="Buscar local, rua, bairro ou subcategoria…"
               autoComplete="off"
-              className="min-w-0 flex-1 bg-transparent text-base text-ink placeholder:text-ink-muted focus:outline-none sm:text-sm"
+              className="min-w-0 flex-1 bg-transparent text-base text-ink placeholder:text-ink-muted focus:outline-none sm:text-sm [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
             />
             {busca ? (
               <button
@@ -1200,9 +1366,21 @@ export function MapaInterativo({ pontosIniciais }: MapaInterativoProps) {
                   campoBuscaRef.current?.focus();
                 }}
                 aria-label="Limpar busca"
-                className="rounded-md px-1.5 py-0.5 text-xs font-bold text-ink-muted hover:bg-subtle hover:text-ink"
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-accent transition-colors hover:bg-accent-soft hover:text-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                ×
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="h-4 w-4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
               </button>
             ) : (
               <kbd

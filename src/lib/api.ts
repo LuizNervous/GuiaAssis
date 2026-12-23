@@ -1,6 +1,7 @@
 import type {
   AvaliacaoPonto,
   AvaliacaoUsuario,
+  PayloadSugestaoPonto,
   Ponto,
   RespostaAuth,
   Usuario,
@@ -193,6 +194,15 @@ export function buscarPontoPorId(id: number | string, revalidate = 300) {
 
 export function listarAvaliacoesDoPonto(id: number | string) {
   return apiRequest<AvaliacaoPonto[]>(`/pontos/${id}/avaliacoes`, {
+    pularRefresh: true,
+    cache: "no-store",
+  });
+}
+
+export function enviarSugestaoPonto(payload: PayloadSugestaoPonto) {
+  return apiRequest<{ mensagem?: string; id?: number }>("/sugestoes", {
+    method: "POST",
+    body: payload,
     pularRefresh: true,
     cache: "no-store",
   });

@@ -6,7 +6,7 @@ Guia digital de **Assis Chateaubriand (PR)** construído com **Next.js 16 (App R
 
 - **Mapa interativo (`/mapa`)**: busca em tempo real, filtros por categoria e favoritos, geolocalização (*Perto de mim*), rotas no Google Maps e Waze.
 - **Guia de serviços (`/servicos` e `/servicos/[id]`)**: listagem filtrável, avaliação por estrelas e tags, compartilhamento nativo, imagem Open Graph dinâmica e JSON-LD (`LocalBusiness` / `TouristAttraction` + `BreadcrumbList`).
-- **Autenticação e segurança**: sessão por cookies `HttpOnly` (`access_token` e `refresh_token`), renovação automática de sessão, login com Google OAuth, proteção de rotas na borda (`src/proxy.ts`), cabeçalhos de segurança (`HSTS`, `X-Frame-Options`, `CSP Report-Only`) e proteção contra *open redirect*.
+- **Autenticação e segurança**: sessão por cookies `HttpOnly` (`access_token` e `refresh_token`), renovação automática de sessão, login com Google OAuth, cabeçalhos de segurança (`HSTS`, `X-Frame-Options`, `CSP Report-Only`) e proteção contra *open redirect*.
 - **Acessibilidade e LGPD**: 6 temas (claro, escuro, alto contraste e 3 modos para daltonismo), ajuste de fonte (80%–150%), VLibras, Google Tradutor e Chatbot IAssis condicionados ao consentimento de cookies.
 - **PWA e SEO**: `manifest.webmanifest`, ícones dedicados (192, 512 e Apple Touch Icon), `robots.txt` e `sitemap.xml` dinâmico com todos os locais cadastrados.
 
@@ -41,7 +41,6 @@ npm run format:check # Verifica formatação sem alterar arquivos
 
 ```text
 src/
-├── proxy.ts                   # Proteção de /admin e /perfil na borda (Next 16)
 ├── app/                       # Rotas App Router, loading, error, not-found, manifest, sitemap, OG dinâmica
 ├── components/
 │   ├── admin/                 # Painel administrativo (pontos, categorias, usuários, avaliações, auditoria)
